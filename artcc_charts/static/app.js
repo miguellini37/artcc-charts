@@ -47,10 +47,30 @@
     return charts.find((c) => c[1] === name) ?? charts.find((c) => slug(type, c[1]) === slug(type, name));
   };
 
+  // ---- Airport codes ----
+  // Pins, links and data always use the FAA identifier. Only what is shown changes.
+  const CODES_KEY = "artcc.codes";
+  const codeOf = (center, id, icao = window.CHARTS[center]?.[id]?.icao) =>
+    SITE.codeSwitch.includes(center) && store.get(CODES_KEY) === "icao" && icao ? icao : id;
+
+  function drawCodes() {
+    const codes = store.get(CODES_KEY) === "icao" ? "icao" : "faa";
+    document.querySelectorAll("[data-codes]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.codes === codes)));
+    document.querySelectorAll("[data-airport]").forEach((tab) => { tab.textContent = codeOf(CENTER, tab.dataset.airport); });
+    if (airportId) document.title = `${codeOf(CENTER, airportId)} · ${CENTER}`;
+    const shown = document.querySelector("#viewer .title span");
+    if (shown && openChart) shown.textContent = chartTitle();
+    drawPins();
+  }
+  document.querySelectorAll("[data-codes]").forEach((button) => {
+    button.onclick = () => { store.set(CODES_KEY, button.dataset.codes); drawCodes(); };
+  });
+
   // ---- Current page state ----
   let airportId = null;
   let openChart = null; // { center, airport, chart }
   let filter = "all";
+  const chartTitle = () => `${codeOf(openChart.center, openChart.airport)} ${openChart.chart[1]}`;
   const sameChart = (a, center, airport, chart) =>
     a && a.center === center && a.airport === airport && a.chart[0] === chart[0] && a.chart[1] === chart[1];
 
@@ -59,7 +79,7 @@
     if (!airport) return false;
     if (id !== airportId) filter = "all";
     airportId = id;
-    document.title = `${id} · ${CENTER}`;
+    document.title = `${codeOf(CENTER, id)} · ${CENTER}`;
     document.querySelectorAll("[data-airport]").forEach((tab) => {
       const active = tab.dataset.airport === id;
       tab.classList.toggle("active", active);
@@ -117,7 +137,7 @@
 
   function drawViewer(url) {
     const title = make("div", "title");
-    title.append(make("span", "", `${openChart.airport} ${openChart.chart[1]}`));
+    title.append(make("span", "", chartTitle()));
     const link = make("a", "", "Open at FAA");
     link.href = url;
     link.target = "_blank";
@@ -126,7 +146,7 @@
     const pdf = make("object");
     pdf.type = "application/pdf";
     pdf.data = url;
-    pdf.setAttribute("aria-label", `${openChart.airport} ${openChart.chart[1]}`);
+    pdf.setAttribute("aria-label", chartTitle());
     pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
     $("viewer").replaceChildren(title, pdf);
   }
@@ -218,7 +238,7 @@
       const chart = failed.has(pin.center) ? undefined : findChart(window.CHARTS[pin.center][pin.airport], pin.type, pin.name);
       const box = make("span", `pin t-${pin.type} ${pin.expires ? "short" : "long"}`);
       const open = make("button");
-      open.append(make("b", "", pin.airport), ` ${chart ? chart[1] : pin.name}`);
+      open.append(make("b", "", codeOf(pin.center, pin.airport)), ` ${chart ? chart[1] : pin.name}`);
       if (pin.expires) {
         const hours = Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
         open.append(" ", make("small", "", `${hours}h`));
@@ -248,7 +268,7 @@
       const box = make("span", `pin recent t-${type}`);
       if (sameChart(openChart, center, airport, chart)) box.classList.add("active");
       const open = make("button");
-      open.append(make("b", "", airport), ` ${chart[1]}`);
+      open.append(make("b", "", codeOf(center, airport)), ` ${chart[1]}`);
       open.title = "Recently opened";
       open.onclick = () => view(center, airport, chart);
       const keep = make("button", "set-pin");
@@ -262,7 +282,7 @@
     if (pins.some((p) => p.expires)) nodes.push(clearButton());
     $("pins").replaceChildren(...nodes);
     $("pins").hidden = nodes.length === 0;
-    $("recent").replaceChildren(make("span", "recent-label", "Recent"), ...recentNodes);
+    $("recent").replaceChildren(...recentNodes);
     $("recent").hidden = recentNodes.length === 0;
   }
 
@@ -277,15 +297,17 @@
       return;
     }
     if (query !== $("search").value.trim().toUpperCase()) return;
+    // An exact identifier comes first wherever it is, then airports in this center.
     const rank = ([id, icao, name, city]) =>
       id === query || icao === query ? 0 : id.startsWith(query) || icao.startsWith(query) ? 1
         : city.startsWith(query) || name.startsWith(query) ? 2 : `${city} ${name}`.includes(query) ? 3 : 9;
     const found = window.AIRPORTS.map((a) => [rank(a), a]).filter(([r]) => r < 9)
-      .sort(([r, a], [s, b]) => r - s || (a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0)).slice(0, 12);
-    results.replaceChildren(...found.map(([, [id, , name, city, state, center, airspace]], i) => {
+      .sort(([r, a], [s, b]) => (r > 0) - (s > 0) || (a[5] !== CENTER) - (b[5] !== CENTER) || r - s || (a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0)).slice(0, 12);
+    results.replaceChildren(...found.map(([, [id, icao, name, city, state, center, airspace]], i) => {
       const link = make("a", i === 0 ? "selected" : "");
       link.href = `${center}.html#${id}`;
-      link.append(make("span", `class-${airspace.toLowerCase()}`, id), ` ${name} `, make("small", "", `${city}, ${state} · ${center}`));
+      link.append(make("span", `class-${airspace.toLowerCase()}`, codeOf(center, id, icao)), ` ${name} `,
+        make("small", "", [`${city}, ${state}`, icao && (codeOf(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
       link.onclick = closeSearch;
       return link;
     }));
@@ -326,9 +348,12 @@
   function openFromLink() {
     let parts;
     try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
-    const [id, type, name] = parts;
-    if (!id) return;
-    if (!showAirport(id.toUpperCase())) {
+    const [code, type, name] = parts;
+    if (!code) return;
+    const airports = window.CHARTS[CENTER];
+    const id = airports[code.toUpperCase()] ? code.toUpperCase()
+      : Object.keys(airports).find((key) => airports[key].icao === code.toUpperCase()) ?? code;
+    if (!showAirport(id)) {
       $("charts").replaceChildren(make("p", "hint", `${id} is not in ${CENTER}, or has no charts. Try the search.`));
       return;
     }
@@ -346,12 +371,12 @@
 
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
-  window.addEventListener("storage", (event) => { if (event.key === PIN_KEY || event.key === RECENT_KEY) { drawCharts(); drawPins(); } });
+  window.addEventListener("storage", (event) => { if (event.key === PIN_KEY || event.key === RECENT_KEY || event.key === CODES_KEY) { drawCharts(); drawCodes(); } });
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); }, 5 * 60 * 1000);
 
   store.set("artcc.center", CENTER);
   $("center").value = CENTER; // browsers may restore an old choice on Back
   checkExpiry();
   openFromLink();
-  drawPins();
+  drawCodes();
 })();

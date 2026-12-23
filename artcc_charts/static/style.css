@@ -26,6 +26,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .class-e { color: var(--text); }
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; font-size: 14px; }
 #center { margin: 0 8px 0 4px; }
+#codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
+#codes button { padding: 4px 7px; color: var(--muted); }
+#codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
 #cycle { font-size: 12px; color: var(--muted); margin: 0 8px; }
 #expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: 14px; }
 
@@ -52,7 +55,6 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .pin.gone > button:first-child { text-decoration: line-through; color: var(--muted); }
 .pin.recent { border-width: 0 0 0 3px; background: var(--page); }
 .pin.recent .set-pin { display: grid; place-items: center; color: var(--muted); }
-.recent-label { color: var(--muted); }
 #clear-short { margin-left: auto; padding: 3px 6px; color: var(--muted); text-decoration: underline; }
 
 /* Chart list */

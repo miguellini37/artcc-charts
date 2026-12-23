@@ -9,7 +9,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, SITE_NAME
+from .config import CENTERS, CHART_BASE, CHART_TYPES, CODE_SWITCH_CENTERS, SITE_NAME
 from .parse import SiteData
 
 HERE = Path(__file__).parent
@@ -36,6 +36,7 @@ def write_site(data: SiteData, out: Path) -> None:
         "base": CHART_BASE.format(cycle=data.cycle),
         "types": {code: label for code, label, _ in CHART_TYPES},
         "centers": centers,
+        "codeSwitch": sorted(CODE_SWITCH_CENTERS & set(centers)),
     })
     _script(out / "data" / "airports.js", "window.AIRPORTS=", [
         [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace]
@@ -49,11 +50,12 @@ def write_site(data: SiteData, out: Path) -> None:
     for center, airports in data.centers.items():
         _script(out / "data" / f"{center}.js",
                 f"(window.CHARTS=window.CHARTS||{{}}).{center}=", {
-                    a.ident: {"name": a.name, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
+                    a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
                     for a in airports
                 })
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],
+            code_switch=center in CODE_SWITCH_CENTERS,
             main_airports=[a for a in airports if a.airspace != "E"],
             echo_airports=[a for a in airports if a.airspace == "E"])
         (out / f"{center}.html").write_text(page, encoding="utf-8")

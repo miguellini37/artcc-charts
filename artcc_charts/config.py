@@ -27,6 +27,10 @@ CENTERS = {
     "ZTL": "Atlanta",
 }
 
+# Centers with a switch between FAA and ICAO identifiers. Elsewhere the ICAO code is
+# nearly always K plus the FAA one, but in Alaska the two often differ (SIT, PASI).
+CODE_SWITCH_CENTERS = {"ZAN"}
+
 # Facilities the FAA lists apart from the ARTCCs. Their airports are left out.
 # To include one, move it into CENTERS.
 EXCLUDED_FACILITIES = {
