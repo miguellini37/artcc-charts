@@ -150,6 +150,19 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 .home b { color: var(--bright); }
 .home small { display: block; color: var(--muted); }
 
+/* The flyer, shown over the first page */
+#flyer { width: min(860px, 94vw); max-width: none; max-height: 94vh; padding: 0; border: 1px solid var(--line); background: var(--row); color: var(--text); }
+#flyer[open] { display: flex; flex-direction: column; }
+#flyer::backdrop { background: #000000b3; }
+#flyer .page { min-height: 0; overflow-y: auto; }
+#flyer img { display: block; width: 100%; height: auto; }
+#flyer-close { align-self: flex-end; width: 44px; height: 36px; font-size: 22px; line-height: 1; text-align: center; }
+#flyer-close:focus-visible { outline-offset: -3px; }
+#flyer-close:hover { background: var(--hover); }
+#flyer form { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
+#flyer label { white-space: nowrap; }
+#flyer .action { margin: 0; }
+
 @media (max-width: 760px) {
   #list { width: 100%; }
   #viewer { display: none; }

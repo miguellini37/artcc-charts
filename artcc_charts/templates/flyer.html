@@ -1,0 +1,26 @@
+<dialog id="flyer" aria-label="What this site can do">
+  <button id="flyer-close" title="Close" aria-label="Close">×</button>
+  <div class="page" tabindex="0">
+    <a href="flyer.webp" target="_blank" title="Open the flyer full size"><img src="flyer.webp" width="1640" height="2122" loading="lazy" alt="Flyer: Every chart you need, still on screen. Pin charts for 12 hours or until you remove them. Go back to the last eight charts. Pin ECHO airports. Find any airport by code, name or city. Show one chart type. Switch between all 21 centers."></a>
+  </div>
+  <form method="dialog">
+    <label><input type="checkbox" id="flyer-hide"> Don't show again</label>
+    <button class="action">Continue</button>
+  </form>
+</dialog>
+<script>
+if (showFlyer) {
+  var flyer = document.getElementById("flyer");
+  document.getElementById("flyer-hide").onchange = function () {
+    try {
+      if (this.checked) localStorage.setItem(SAVED + "flyer", "hidden");
+      else localStorage.removeItem(SAVED + "flyer");
+    } catch (e) {}
+  };
+  document.getElementById("flyer-close").onclick = function () { flyer.close(); };
+  flyer.onclick = function (event) { if (event.target === flyer) flyer.close(); }; // a click outside it
+  flyer.onclose = openCharts;
+  flyer.showModal();
+  try { sessionStorage.setItem(SAVED + "flyer", "seen"); } catch (e) {}
+}
+</script>
