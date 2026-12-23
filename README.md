@@ -21,7 +21,8 @@ The site is written to `site/`. Open `site/index.html`, or upload the folder to 
 ## Keep it current
 
 Run the same command once a day, soon after 0901Z, when new cycles take effect. It does
-nothing until there is a new cycle. If a download or a check fails, it exits with an
+nothing, and contacts nobody, until there is a new cycle. A cycle's data is about 10 MB
+and is kept in `cache/`, so a rebuild only asks the FAA whether the files changed. If a download or a check fails, it exits with an
 error and leaves the existing site in place. The site then warns visitors once its
 charts expire.
 

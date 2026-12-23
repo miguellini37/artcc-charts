@@ -1,11 +1,14 @@
-"""Download FAA files, keeping a copy so a repeat run does not download again."""
+"""Download FAA files, keeping copies so that a repeat run only asks whether they changed."""
 
 from __future__ import annotations
 
+import gzip
+import os
 import shutil
 import time
 import urllib.error
 import urllib.request
+from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
 
 from .config import METAFILE_URL, NASR_URL
@@ -15,28 +18,45 @@ HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
 
 
-def _open(url: str, method: str = "GET"):
-    request = urllib.request.Request(url, headers=HEADERS, method=method)
+def _open(url: str, method: str = "GET", **headers: str):
+    request = urllib.request.Request(url, headers={**HEADERS, **headers}, method=method)
     return urllib.request.urlopen(request, timeout=120)
 
 
+def _save(response, partial: Path) -> None:
+    zipped = response.headers.get("Content-Encoding") == "gzip"
+    with open(partial, "wb") as out:
+        # A download cut short raises EOFError when zipped. Otherwise the size shows it.
+        shutil.copyfileobj(gzip.GzipFile(fileobj=response) if zipped else response, out)
+    expected = response.headers.get("Content-Length")
+    if expected and not zipped and partial.stat().st_size != int(expected):
+        raise OSError("incomplete download")
+    changed = response.headers.get("Last-Modified")
+    if changed:
+        moment = parsedate_to_datetime(changed).timestamp()
+        os.utime(partial, (moment, moment))
+
+
 def download(url: str, target: Path) -> Path:
+    """Download a file, unless the copy already here is still the FAA's latest."""
+    headers = {"Accept-Encoding": "gzip"}  # the chart index is 16 MB, or 0.6 MB zipped
     if target.exists():
-        return target
+        headers["If-Modified-Since"] = formatdate(target.stat().st_mtime, usegmt=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".part")
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            with _open(url) as response, open(partial, "wb") as out:
-                shutil.copyfileobj(response, out)
-                expected = response.headers.get("Content-Length")
-            if expected and partial.stat().st_size != int(expected):
-                raise OSError(f"incomplete download of {url}")
+            with _open(url, **headers) as response:
+                _save(response, partial)
             partial.replace(target)
+            print(f"Downloaded {url}")
             return target
-        except OSError as error:
-            missing = isinstance(error, urllib.error.HTTPError) and error.code in (403, 404)
-            if missing or attempt == ATTEMPTS:
+        except (OSError, EOFError) as error:
+            code = error.code if isinstance(error, urllib.error.HTTPError) else None
+            if code == 304:  # not modified
+                print(f"No change to {url}")
+                return target
+            if code in (403, 404) or attempt == ATTEMPTS:
                 raise RuntimeError(f"could not download {url}: {error}") from error
             time.sleep(5 * attempt)
     raise AssertionError("unreachable")

@@ -31,6 +31,15 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: python -m unittest
+      # Keeps the FAA files from one run to the next, so publishing a site change does not
+      # download them again. GitHub drops a copy unused for 7 days; the daily run prevents that.
+      - name: Find the FAA cycle
+        id: cycle
+        run: python -c "from artcc_charts.cycle import Cycle; print('id=' + Cycle.current().id)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: cache
+          key: faa-${{ steps.cycle.outputs.id }}
       - name: Build if there is a new FAA cycle
         id: build
         env:
