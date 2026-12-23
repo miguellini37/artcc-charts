@@ -47,6 +47,7 @@
   $("clear-no").onclick = () => askToClear(false);
   $("clear-yes").onclick = () => {
     const cleared = removeAll(PREFIX);
+    try { sessionStorage.removeItem(`${PREFIX}flyer`); } catch { /* storage is off */ }
     askToClear(false);
     if (cleared) $("clear-done").textContent = "Stored data cleared.";
     draw();

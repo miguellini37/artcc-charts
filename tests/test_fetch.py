@@ -53,6 +53,13 @@ class Server(BaseHTTPRequestHandler):
         if cut or site.hangs_up:  # without the warning that a "Connection: close" header would give
             self.close_connection = True
 
+    def do_HEAD(self):
+        """Send only the date of the file."""
+        self.send_response(404 if self.path == "/missing" else 200)
+        self.send_header("Last-Modified", self.server.changed)
+        self.send_header("Content-Length", str(len(self.server.body)))
+        self.end_headers()
+
     def log_message(self, *args):
         """Keep the server's request log out of the test output."""
         pass
@@ -113,6 +120,17 @@ class DownloadTest(unittest.TestCase):
         """Several files need only one connection."""
         self.assertEqual(self.get_many(5), [BODY] * 5)
         self.assertEqual(self.site.connections, 1)
+
+    def test_asks_for_a_date_without_downloading(self):
+        """The date matches the one a download leaves on its file, and a missing file has none."""
+        self.get_many(1)
+        connection, base = fetch.Connection(), f"http://127.0.0.1:{self.site.server_port}"
+        self.addCleanup(connection.close)
+        with mock.patch.dict("os.environ", {"no_proxy": "127.0.0.1"}):
+            dates = [fetch.last_changed(f"{base}/{name}", connection) for name in ("file", "missing", "file")]
+        saved = self.target.with_name("0").stat().st_mtime
+        self.assertEqual(dates, [saved, None, saved])
+        self.assertEqual(self.site.connections, 2)  # one for the download, one for all the questions
 
     def test_connects_again_when_the_server_hangs_up(self):
         """A dropped connection is replaced at once, without counting as a failed try."""

@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,7 @@ class OfflineTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.out = self.folder / "offline"
         self.absent, self.down = set(), set()
+        self.corrections = {}  # (cycle, PDF name) and how many days after the cycle was posted
 
     def index(self, cycle: Cycle, marked=()):
         """Write the FAA index for a cycle, with some charts marked as changed."""
@@ -46,15 +48,25 @@ class OfflineTest(unittest.TestCase):
         """Return the exit code and the charts that were downloaded."""
         got = set()
 
+        def last_changed(url, _connection=None):
+            """Date a chart: some weeks before its cycle, or later if it was corrected."""
+            number, name = url.split("/")[-2:]
+            start = {c.id: c.start for c in (FIRST, FIRST.next, FIRST.next.next)}[number]
+            return start.timestamp() + (self.corrections.get((number, name), 0) - 21) * 86400
+
         def download(url, target, **_):
             """Stand in for the FAA's server."""
             if target.name in self.absent:
                 raise NotAtFAA(url)
             if target.name in self.down:
                 raise RuntimeError(url)
-            got.add(target.name)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(url)
+            date = last_changed(url)
+            if not target.exists() or target.stat().st_mtime != date:
+                got.add(target.name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(url)
+                os.utime(target, (date, date))
+            return target
 
         argv = ["x", "--offline", "--out", str(self.out), "--cache", str(self.folder / "cache"),
                 *(["--centers", centers] if centers else []), *extra]
@@ -62,6 +74,7 @@ class OfflineTest(unittest.TestCase):
         with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=cycle), \
                 mock.patch.object(cli, "fetch_cycle", return_value=self.index(cycle, marked)), \
                 mock.patch.object(offline, "download", download), \
+                mock.patch.object(offline, "last_changed", last_changed), \
                 mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return cli.main(), got
@@ -92,6 +105,35 @@ class OfflineTest(unittest.TestCase):
         # Asking for every chart then gets just the ones with old dates.
         self.assertEqual(self.run_command(FIRST.next, "--every-chart"), (0, ZDV - {"R14.PDF", "SW1TO.PDF"}))
         self.assertEqual(self.record()["carried"], [])
+
+    def test_same_cycle_downloads_only_corrected_charts(self):
+        """A chart the FAA replaced under the same name is fetched once, and nothing else is."""
+        self.run_command(FIRST)
+        self.corrections["2612", "R14.PDF"] = 27
+        self.assertEqual(self.run_command(FIRST), (0, {"R14.PDF"}))
+        self.assertEqual(self.run_command(FIRST), (0, set()))
+
+    def test_finds_corrections_to_charts_with_old_dates(self):
+        """A kept chart is still from the last cycle, so its own date cannot show a correction."""
+        self.run_command(FIRST)
+        self.run_command(FIRST.next)
+        self.corrections["2613", "R14.PDF"] = 7
+        self.assertEqual(self.run_command(FIRST.next), (0, {"R14.PDF"}))
+        self.assertNotIn("R14.PDF", self.record()["carried"])
+        self.assertEqual(self.run_command(FIRST.next), (0, set()))
+
+    def test_new_cycle_finds_corrections_the_marks_leave_out(self):
+        """Corrections to the last cycle since our copy, and to the new one since it was posted."""
+        self.run_command(FIRST)
+        self.corrections.update({("2612", "R14.PDF"): 27, ("2613", "R29.PDF"): 7})
+        self.assertEqual(self.run_command(FIRST.next), (0, {"R14.PDF", "R29.PDF", "SW1TO.PDF"}))
+
+    def test_same_cycle_without_changes_leaves_the_copy_alone(self):
+        """The folder is not even rewritten, so files in it can stay open."""
+        self.run_command(FIRST)
+        before = (self.out / "index.html").stat().st_ino
+        self.run_command(FIRST)
+        self.assertEqual((self.out / "index.html").stat().st_ino, before)
 
     def test_skipped_cycle_downloads_everything(self):
         """The FAA's marks only cover one cycle."""

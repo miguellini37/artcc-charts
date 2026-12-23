@@ -135,10 +135,9 @@ def main() -> int:
         print(f"FAILED: {error}\nClose any open files from {args.out}.old and run this again.", file=sys.stderr)
         return 1
     previous = load_previous(args.out)
-    if previous and previous["cycle"] == cycle.id and not args.force \
-            and set(previous["centers"]) == set(args.centers) \
-            and ("offline" in previous) == args.offline \
-            and (not args.offline or offline.is_complete(previous, args.every_chart)):
+    same = bool(previous) and previous["cycle"] == cycle.id and not args.force \
+        and set(previous["centers"]) == set(args.centers) and ("offline" in previous) == args.offline
+    if same and not args.offline:  # an offline copy first looks for corrected charts
         print(f"Cycle {cycle.id} is already built. Nothing to do.")
         return 0
 
@@ -180,6 +179,9 @@ def main() -> int:
             return 1
         for name in saved.missing:
             print(f"Note: {name} is not on the FAA's server, so it was not saved")
+        if same and not saved.downloaded and saved.summary == previous["offline"]:
+            print(f"The offline copy of cycle {cycle.id} is up to date. Nothing to do.")
+            return 0
 
     new = args.out.with_name(args.out.name + ".new")
     try:

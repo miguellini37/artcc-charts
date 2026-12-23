@@ -56,30 +56,33 @@ class Connection:
             "Proxy-Authorization": f"Basic {b64encode(login.encode()).decode()}"} if login else {})
         return connection
 
-    def _send(self, url: str, headers: dict[str, str]) -> http.client.HTTPResponse:
+    def _send(self, url: str, method: str, headers: dict[str, str]) -> http.client.HTTPResponse:
         """Send a request on the open connection, or on a new one if there is none."""
         if self.http is None:
             self.http = self._connect(url)
         site = urlsplit(url)
-        self.http.request("GET", site.path + (f"?{site.query}" if site.query else ""), headers={**HEADERS, **headers})
+        self.http.request(method, site.path + (f"?{site.query}" if site.query else ""), headers={**HEADERS, **headers})
         return self.http.getresponse()
 
     @contextmanager
-    def open(self, url: str, **headers: str):
+    def open(self, url: str, method: str = "GET", **headers: str):
         """Give the open response, like _open. After any problem, the next request connects again."""
         try:
             reused = self.http is not None
             try:
-                response = self._send(url, headers)
+                response = self._send(url, method, headers)
             except ConnectionError:
                 if not reused:
                     raise
                 self.close()  # servers drop idle connections, so that is no failure yet
-                response = self._send(url, headers)
+                response = self._send(url, method, headers)
             if response.status != 200:
+                response.read()
                 raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, None)
             yield response
             response.read()  # anything left over would get in the way of the next answer
+        except urllib.error.HTTPError:
+            raise  # an answer like any other, so the connection is still good
         except BaseException:
             self.close()
             raise
@@ -129,13 +132,33 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
         except (OSError, EOFError, http.client.HTTPException) as error:
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
-                print(f"No change to {url}")
+                if not quiet:
+                    print(f"No change to {url}")
                 return target
-            if code in (403, 404):
-                raise NotAtFAA(f"could not download {url}: {error}") from error
-            if attempt == ATTEMPTS:
-                raise RuntimeError(f"could not download {url}: {error}") from error
-            time.sleep(5 * attempt)
+            _wait_or_give_up(url, attempt, error)
+    raise AssertionError("unreachable")
+
+
+def _wait_or_give_up(url: str, attempt: int, error: Exception) -> None:
+    """After a failed try, wait before the next one, or raise if there is no point in one."""
+    if isinstance(error, urllib.error.HTTPError) and error.code in (403, 404):
+        raise NotAtFAA(f"could not download {url}: {error}") from error
+    if attempt == ATTEMPTS:
+        raise RuntimeError(f"could not download {url}: {error}") from error
+    time.sleep(5 * attempt)
+
+
+def last_changed(url: str, connection: Connection) -> float | None:
+    """Ask when the FAA last changed a file, without downloading it. None if it has no such file."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with connection.open(url, "HEAD") as response:
+                return parsedate_to_datetime(response.headers["Last-Modified"]).timestamp()
+        except (OSError, http.client.HTTPException, TypeError, ValueError) as error:  # the last two: no date
+            try:
+                _wait_or_give_up(url, attempt, error)
+            except NotAtFAA:
+                return None
     raise AssertionError("unreachable")
 
 

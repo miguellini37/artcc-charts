@@ -9,10 +9,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 
-from .config import CHART_BASE, MAX_MISSING_CHARTS, UNMARKED_TYPES
+from .config import CHART_BASE, CORRECTION_AFTER, MAX_MISSING_CHARTS, UNMARKED_TYPES
 from .cycle import Cycle
-from .fetch import Connection, NotAtFAA, download
+from .fetch import Connection, NotAtFAA, download, last_changed
 from .parse import SiteData
 
 FOLDER = "charts"
@@ -25,17 +26,12 @@ class SavedCharts:
     files: dict[str, Path]  # PDF name, and where its copy is now
     carried: list[str]  # kept from an earlier cycle, so the dates printed on them are old
     missing: list[str]  # in the index, but not on the FAA's server
+    downloaded: int  # how many are new in this run
 
     @property
     def summary(self) -> dict:
         """What build.json records, for the next run to compare with."""
         return {"carried": self.carried, "missing": self.missing}
-
-
-def is_complete(previous: dict, every_chart: bool) -> bool:
-    """False if running the same cycle again could still improve this copy."""
-    saved = previous["offline"]
-    return not saved["missing"] and not (every_chart and saved["carried"])
 
 
 def reusable(data: SiteData, cycle: Cycle, previous: dict | None, old: Path) -> tuple[set[str], set[str]]:
@@ -54,6 +50,26 @@ def reusable(data: SiteData, cycle: Cycle, previous: dict | None, old: Path) -> 
     return set(), set()
 
 
+def replaced(dates: dict[str, float | None], dated: set[str], folder: Path) -> set[str]:
+    """Charts that the FAA corrected after we saved them, going by when it last changed each file."""
+    known = [date for date in dates.values() if date is not None]
+    if not known:
+        return set()
+    # The FAA posts a whole cycle within an hour, weeks ahead. A file with a later date is a correction.
+    posted = median(known)
+    found = set()
+    for name, date in dates.items():
+        if date is None:
+            continue
+        if name in dated:  # our file is from an earlier cycle, so its own date says nothing
+            corrected = date > posted + CORRECTION_AFTER
+        else:  # downloads keep the FAA's date. Some drives round it to 2 seconds.
+            corrected = abs(date - (folder / name).stat().st_mtime) > 2
+        if corrected:
+            found.add(name)
+    return found
+
+
 def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache: Path,
            every_chart: bool) -> SavedCharts:
     """Download the charts that the old copy cannot supply. The old copy is left as it is."""
@@ -62,13 +78,9 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
     if every_chart:
         keep -= dated
     keep &= wanted
-    files = {name: old / FOLDER / name for name in keep}
-    to_get = sorted(wanted - keep)
-    print(f"{len(wanted)} charts: {len(keep)} already here, {len(to_get)} to download")
-
     base = CHART_BASE.format(cycle=cycle.id)
     folder = cache / cycle.id / FOLDER  # kept if this run fails, so that the next one carries on
-    missing = []
+    files, missing = {}, []
     worker = threading.local()
     connections = []
 
@@ -77,16 +89,32 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
         worker.connection = Connection()
         connections.append(worker.connection)
 
-    def get(name: str) -> Path:
-        """Download one chart, unless a run that failed already got it."""
-        target = folder / name
-        if not target.exists():
-            download(base + name, target, quiet=True, starts_with=b"%PDF", connection=worker.connection)
-        return target
+    def ask(url: str) -> float | None:
+        """Get the date of one chart on the FAA's server."""
+        return last_changed(url, worker.connection)
 
-    with ThreadPoolExecutor(max_workers=4, initializer=connect) as pool:
-        jobs = {pool.submit(get, name): name for name in to_get}
+    def get(name: str) -> Path:
+        """Download one chart, unless a run that failed already got the latest one."""
+        return download(base + name, folder / name, quiet=True, starts_with=b"%PDF", connection=worker.connection)
+
+    with ThreadPoolExecutor(max_workers=8, initializer=connect) as pool:
         try:
+            if keep:
+                print(f"Asking the FAA whether it corrected any of {len(keep)} saved charts", flush=True)
+                names = sorted(keep)
+                corrected = replaced(dict(zip(names, pool.map(ask, [base + n for n in names]))), dated, old / FOLDER)
+                if previous["cycle"] != cycle.id:
+                    # Also look for corrections to the cycle we saved, in case the new marks leave them out.
+                    before = CHART_BASE.format(cycle=previous["cycle"])
+                    dates = dict(zip(names, pool.map(ask, [before + n for n in names])))
+                    corrected |= replaced(dates, set(previous["offline"]["carried"]), old / FOLDER)
+                keep -= corrected
+                if corrected:
+                    print(f"Corrected: {', '.join(sorted(corrected))}")
+            files = {name: old / FOLDER / name for name in keep}
+            to_get = sorted(wanted - keep)
+            print(f"{len(wanted)} charts: {len(keep)} already here, {len(to_get)} to download")
+            jobs = {pool.submit(get, name): name for name in to_get}
             for done, job in enumerate(as_completed(jobs), 1):
                 try:
                     files[jobs[job]] = job.result()
@@ -102,7 +130,7 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
             raise
     for connection in connections:
         connection.close()
-    return SavedCharts(files, sorted(keep & dated), sorted(missing))
+    return SavedCharts(files, sorted(keep & dated), sorted(missing), len(to_get) - len(missing))
 
 
 def place(saved: SavedCharts, site: Path) -> None:

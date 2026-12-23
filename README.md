@@ -42,6 +42,10 @@ marks as changed, about a tenth of them. The rest still show the dates of an ear
 margin, and the viewer says so. To download those again too, add `--every-chart`. After a
 gap of more than one cycle, it downloads everything.
 
+The FAA sometimes corrects a chart in the middle of a cycle. To pick up corrections, run the
+command again at any time. It asks the FAA for the date of each saved chart, which takes about
+1 MB in all, and downloads only the ones that were replaced.
+
 ## Make a site for one center
 
 A single-center site has every feature of the full site, but no center menu, and its search
@@ -93,6 +97,9 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 
 ## Change what it shows
 
+- `artcc_charts/static/flyer.webp` is the flyer that opens over the first page and heads the About
+  page. To change it, replace the file, and update its description and size in
+  `artcc_charts/templates/flyer-image.html`.
 - `overrides.csv` moves an airport to a different center.
 - `artcc_charts/config.py` lists the centers, single-center sites, chart types and check limits.
 - `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
@@ -116,6 +123,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.center-order` | `code` or `name` |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.center` | The last center opened |
+| `artcc.flyer` | `hidden` once "Don't show again" is ticked |
 
 ## Test
 

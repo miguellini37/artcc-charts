@@ -79,6 +79,7 @@ MAX_UNPLACED_AIRPORTS = 10
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
 CHECK_WAITS = (10, 30)  # seconds to wait before asking again about charts that did not open
 MAX_MISSING_CHARTS = 10  # for an offline copy
+CORRECTION_AFTER = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
 
 # An offline copy downloads these every cycle. They cover many airports in one PDF, and
 # the FAA has changed some without marking them (hot spots and LAHSO in cycle 2613).
