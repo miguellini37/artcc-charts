@@ -122,6 +122,19 @@ class OfflineTest(unittest.TestCase):
         self.absent = set()
         self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"]), (0, {"R14.PDF"}))
 
+    def test_never_replaces_other_files(self):
+        """Pointing --out at someone's own folder, or beside one that ends in .old, deletes nothing."""
+        for name in ("offline", "offline.old", "offline.new"):
+            with self.subTest(name=name):
+                mine = self.folder / name / "charts" / "mine.txt"
+                mine.parent.mkdir(parents=True)
+                mine.write_text("keep")
+                with self.assertRaises(SystemExit):
+                    self.run_command(FIRST)
+                self.assertEqual(mine.read_text(), "keep")
+                mine.unlink()
+                mine.parent.rmdir()
+
     def test_needs_centers(self):
         """All 21 centers would be several gigabytes, so the choice must be made."""
         with mock.patch("sys.argv", ["x", "--offline"]), contextlib.redirect_stderr(io.StringIO()), \

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from artcc_charts import __main__ as cli
-from artcc_charts import checks, parse
+from artcc_charts import checks, fetch, parse
 from artcc_charts.cycle import Cycle, parse_faa_date
 from tests import sample
 
@@ -115,6 +115,90 @@ class CommandTest(unittest.TestCase):
             before = (out / "ZDV.html").read_text()
             self.assertEqual(run("--force", broken=["ZDV DEN"]), (1, True))
             self.assertEqual((out / "ZDV.html").read_text(), before)
+
+    def test_refuses_a_folder_with_other_files(self):
+        """A folder this script did not write is left alone, and so are the ones beside it that a build uses."""
+        with tempfile.TemporaryDirectory() as name:
+            for used in ("mine", "mine.new", "mine.old"):
+                with self.subTest(used=used):
+                    folder = Path(name) / used
+                    folder.mkdir()
+                    (folder / "taxes.txt").write_text("keep")
+                    argv = ["x", "--out", str(Path(name) / "mine")]
+                    with mock.patch("sys.argv", argv), mock.patch.object(cli, "fetch_cycle") as fetched, \
+                            mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        cli.main()
+                    self.assertFalse(fetched.called)
+                    self.assertTrue((folder / "taxes.txt").exists())
+                    (folder / "taxes.txt").unlink()
+
+    def test_knows_its_own_folders(self):
+        """Missing, empty, finished and half-written sites can be replaced. Other build.json files do not count."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "site"
+            self.assertTrue(cli.is_ours(folder))
+            folder.mkdir()
+            self.assertTrue(cli.is_ours(folder))
+            (folder / "build.json").write_text('{"scripts": {}}')
+            self.assertFalse(cli.is_ours(folder))
+            (folder / "build.json").write_text('{"cycle": "2612", "centers": {}, "offline": {}}')
+            self.assertTrue(cli.is_ours(folder))
+            (folder / "build.json").unlink()
+            (folder / "data").mkdir()
+            (folder / "data" / "site.js").write_text("window.SITE={};")
+            self.assertTrue(cli.is_ours(folder))
+
+    def test_clears_only_old_cycles_from_the_cache(self):
+        """Old FAA files are deleted, and other folders are kept, even one named like a cycle."""
+        with tempfile.TemporaryDirectory() as name:
+            cache = Path(name)
+            for cycle in ("2611", "2612"):
+                sample.write(cache / cycle)
+            for other in ("photos", "2019"):
+                (cache / other).mkdir()
+            cli.clear_old_cycles(cache, {"2612"})
+            self.assertEqual(sorted(p.name for p in cache.iterdir()), ["2019", "2612", "photos"])
+
+
+class SampleTest(unittest.TestCase):
+    """Asking the FAA whether sample charts open."""
+
+    def test_asks_again_only_about_failures(self):
+        """A chart that fails once passes on the second try, and one that keeps failing is reported."""
+        with tempfile.TemporaryDirectory() as name:
+            data = load(sample.write(Path(name)))
+        asked = []
+
+        def answer(url):
+            """Fail one chart the first time, and another every time."""
+            asked.append(url)
+            return not (url.endswith("CLEAD.PDF") or url.endswith("DBRRY.PDF") and asked.count(url) == 1
+                        or url.endswith("09077AD.PDF") and asked.count(url) == 1)
+
+        with mock.patch.object(checks, "is_pdf", side_effect=answer), mock.patch.object(checks.time, "sleep"):
+            found = checks.broken_samples(data)
+        self.assertEqual(found, ["ZOB CLE AIRPORT DIAGRAM (CLEAD.PDF)"])
+        self.assertEqual(len([url for url in asked if url.endswith("09077AD.PDF")]), 2)
+        self.assertEqual(len([url for url in asked if url.endswith("ANCAD.PDF")]), 1)
+
+
+class FetchTest(unittest.TestCase):
+    """What happens to FAA files of the wrong kind."""
+
+    def test_error_page_is_not_kept(self):
+        """An error page in place of any FAA file is deleted and reported. Good files are accepted."""
+        for wrong in (None, "metafile", "airports", "airspace"):
+            with self.subTest(wrong=wrong), tempfile.TemporaryDirectory() as name:
+                files = sample.write(Path(name) / "2612")
+                if wrong:
+                    files[wrong].write_text("<html>Down for maintenance</html>")
+                with mock.patch.object(fetch, "download", side_effect=lambda url, target: target):
+                    if not wrong:
+                        self.assertEqual(fetch.fetch_cycle(Cycle.at(NOW), Path(name)), files)
+                        continue
+                    with self.assertRaisesRegex(RuntimeError, files[wrong].name):
+                        fetch.fetch_cycle(Cycle.at(NOW), Path(name))
+                self.assertFalse(files[wrong].exists())
 
 
 if __name__ == "__main__":
