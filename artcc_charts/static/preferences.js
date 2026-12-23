@@ -6,6 +6,7 @@
   const SETTINGS = {
     codes: { key: "artcc.default-codes", fallback: "faa" },
     order: { key: "artcc.center-order", fallback: "code" },
+    colors: { key: "artcc.colors", fallback: "blue" },
   };
   const $ = (id) => document.getElementById(id);
 
@@ -17,6 +18,7 @@
     Object.keys(storage).filter((key) => key.startsWith(prefix)).forEach((key) => storage.removeItem(key)));
 
   function draw() {
+    applyColors(); // defined in head.html
     for (const [name, { key, fallback }] of Object.entries(SETTINGS)) {
       const inputs = [...document.getElementsByName(name)];
       const saved = inputs.find((input) => input.value === get(key));
@@ -30,7 +32,7 @@
 
   for (const [name, { key }] of Object.entries(SETTINGS)) {
     document.getElementsByName(name).forEach((input) => {
-      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); $("clear-done").textContent = ""; };
+      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyColors(); $("clear-done").textContent = ""; };
     });
   }
   $("overrides").querySelector("button").onclick = () => { removeAll(CODES_KEY); draw(); };

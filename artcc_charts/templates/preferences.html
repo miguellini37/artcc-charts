@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Preferences · {{ site_name }}</title>
-<link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css">
+{% include "head.html" %}
 </head>
 <body class="home">
 <main>
@@ -28,6 +27,13 @@
   <legend>Order of the ARTCC menu</legend>
   <label><input type="radio" name="order" value="code"> By code: ZAB Albuquerque, ZAN Anchorage</label>
   <label><input type="radio" name="order" value="name"> By name: Albuquerque ZAB, Anchorage ZAN</label>
+</fieldset>
+
+<fieldset>
+  <legend>Color scheme</legend>
+  <label><input type="radio" name="colors" value="blue"> Blue</label>
+  <label><input type="radio" name="colors" value="dark"> Dark</label>
+  <label><input type="radio" name="colors" value="light"> Light</label>
 </fieldset>
 
 <h2>Stored data</h2>
