@@ -13,19 +13,19 @@
 <p>An FAA charts viewer designed for VATSIM controllers to quickly view different procedures during a controlling session.</p>
 <p class="note">The rest of this page is a draft.</p>
 
-<h2>Using it</h2>
 {% if single %}
-<p>Pick an airport to see its diagrams, arrivals, approaches and departures. This site covers only {{ single }} {{ centers[single] }}. The <a href="{{ site_url }}">full site</a> covers every ARTCC.</p>
-{% else %}
-<p>Pick a center and an airport to see its diagrams, arrivals, approaches and departures. The site covers {{ centers|length }} centers.</p>
+<h2>Full site</h2>
+<p>This site covers only {{ single }} {{ centers[single] }}. The <a href="{{ site_url }}">full site</a> covers every ARTCC.</p>
+{% elif extra_sites %}
+<h2>Single-ARTCC sites</h2>
 {% for center in extra_sites %}
-<p>There is also a site for <a href="{{ center|lower }}/">only {{ center }} {{ centers[center] }}</a>.</p>
+<p><a href="{{ center|lower }}/">{{ center }} {{ centers[center] }}</a></p>
 {% endfor %}
 {% endif %}
 
 <h2>Charts</h2>
 <p>The charts are the FAA's own, opened from the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. It is now on cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
-<p>This site is for flight simulation. It is not an official FAA product, and is not for real-world flying or air traffic control.</p>
+<p>Do not use the charts for real-world flying or air traffic control.</p>
 
 <h2>Your settings</h2>
 <p>Pins, recent charts and preferences are saved only in your own browser. You can change or clear them on the <a href="preferences.html">Preferences page</a>.</p>
