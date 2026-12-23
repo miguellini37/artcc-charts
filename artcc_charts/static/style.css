@@ -42,11 +42,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--deep); padding: 4px; }
 .menu { border-bottom: 1px solid var(--page); padding-block: 6px; }
 .echo { background: var(--row); max-height: 30vh; overflow-y: auto; }
-/* ECHO stays on the first line, at the right. If space runs out, the other airports wrap beside it. */
-.airports { flex-wrap: nowrap; align-items: flex-start; }
-.main-airports { flex: 1; display: flex; flex-wrap: wrap; }
-.echo-end { display: flex; align-items: baseline; max-width: 60%; }
-#echo-recent { display: flex; flex-wrap: wrap; align-items: baseline; color: var(--muted); }
+/* The pinned and recent ECHO airports run on from the others, and wrap with them. */
+#echo-recent { display: contents; }
+.echo-end { white-space: nowrap; color: var(--muted); }
+#echo-toggle { color: var(--text); }
 .tab { padding: 4px; margin: 0 4px; border-bottom: 4px solid transparent; line-height: 1.25; }
 .tab:hover, .tab.active { background: var(--page); }
 .tab.active { border-bottom-color: var(--mark); }
@@ -152,9 +151,6 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   #viewer { display: none; }
   #results { width: 100%; }
   .echo { max-height: 40vh; }
-  .airports { flex-wrap: wrap; }
-  .main-airports { flex-basis: 100%; }
-  .echo-end { max-width: none; margin-left: auto; }
   .chart { width: calc(50% - 8px); }
   #charts, #filters { padding-inline: 4px; }
 }
