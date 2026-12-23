@@ -30,15 +30,15 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
 #codes button { padding: 4px 7px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
-#cycle { font-size: 12px; color: var(--muted); margin: 0 8px; }
+#cycle { font-size: 12px; color: var(--muted); margin: 0 8px 0 auto; }
 #cycle.outside { color: #f87171; font-weight: 700; }
 #expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: 14px; }
 
 /* Search */
-.search { position: relative; margin-left: auto; }
-#search { width: 170px; }
+.search { position: relative; flex: 0 1 340px; }
+#search { width: 100%; }
 #results {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; width: min(420px, 92vw);
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 10; width: 420px;
   background: var(--row); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; font-size: 13px;
 }
 #results a, #results p { display: block; margin: 0; padding: 6px 10px; color: var(--text); text-decoration: none; }
@@ -111,7 +111,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 @media (max-width: 760px) {
   #list { width: 100%; }
   #viewer { display: none; }
-  .search { margin-left: 4px; }
+  #results { width: 100%; }
   .echo { max-height: 40vh; }
   .chart { width: calc(50% - 8px); }
   #charts, #filters { padding-inline: 4px; }
