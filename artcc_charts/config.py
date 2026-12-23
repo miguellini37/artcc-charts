@@ -1,0 +1,68 @@
+"""Settings that rarely change: the centers, chart types and FAA addresses."""
+
+SITE_NAME = "ARTCC Charts"
+
+# The 21 ARTCCs, as the FAA lists them. Order is the order of the center menu.
+CENTERS = {
+    "ZAB": "Albuquerque",
+    "ZAN": "Anchorage",
+    "ZAU": "Chicago",
+    "ZBW": "Boston",
+    "ZDC": "Washington",
+    "ZDV": "Denver",
+    "ZFW": "Fort Worth",
+    "ZHU": "Houston",
+    "ZID": "Indianapolis",
+    "ZJX": "Jacksonville",
+    "ZKC": "Kansas City",
+    "ZLA": "Los Angeles",
+    "ZLC": "Salt Lake City",
+    "ZMA": "Miami",
+    "ZME": "Memphis",
+    "ZMP": "Minneapolis",
+    "ZNY": "New York",
+    "ZOA": "Oakland",
+    "ZOB": "Cleveland",
+    "ZSE": "Seattle",
+    "ZTL": "Atlanta",
+}
+
+# Facilities the FAA lists apart from the ARTCCs. Their airports are left out.
+# To include one, move it into CENTERS.
+EXCLUDED_FACILITIES = {
+    "HCF": "Honolulu",
+    "ZHN": "Honolulu",
+    "ZUA": "Guam",
+    "ZSU": "San Juan",
+    "NZZO": "Auckland Oceanic (Pago Pago)",
+}
+
+# Other codes the FAA uses for a few airports, and the center to show them under.
+CENTER_FOR_CODE = {
+    "ZAP": "ZAN",  # Anchorage Oceanic, run by Anchorage: Adak, Shemya, Atka and others
+    "ZAK": "ZOA",  # Oakland Oceanic, run by Oakland: Midway, Wake, Kwajalein and others
+    # US airports worked by a Canadian center go under the nearest US one.
+    "ZVR": "ZSE",  # Vancouver: Bellingham, Orcas Island
+    "ZYZ": "ZMP",  # Toronto: Sault Ste. Marie, Drummond Island
+}
+
+# Chart types in display order: code, label for the filter, FAA codes it covers.
+CHART_TYPES = [
+    ("apd", "Diagram", {"APD"}),
+    ("min", "Minimums", {"MIN"}),
+    ("hot", "Hot spots", {"HOT"}),
+    ("lah", "LAHSO", {"LAH"}),
+    ("star", "Arrivals", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
+    ("iap", "Approaches", {"IAP"}),
+    ("dp", "Departures", {"DP", "ODP"}),
+    ("dau", "Other", {"DAU"}),
+]
+
+CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
+METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
+NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
+
+# Checks that must pass before a new build replaces the old one.
+MIN_CHARTS_PER_CENTER = 100
+MAX_UNPLACED_AIRPORTS = 10
+MAX_CENTER_SHRINK = 0.25

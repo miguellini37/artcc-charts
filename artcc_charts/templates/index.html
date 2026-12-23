@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ site_name }}</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script>
+// Reopen the last center used, unless the visitor asked for this list.
+try {
+  var last = localStorage.getItem("artcc.center");
+  if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
+} catch (e) {}
+</script>
+</head>
+<body class="home">
+<h1>{{ site_name }}</h1>
+<p>Pick a center. Charts are FAA cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
+<ul>
+{% for id, name in centers.items() %}
+  <li><a href="{{ id }}.html"><b>{{ id }}</b> {{ name }} <small>{{ counts[id].airports }} airports</small></a></li>
+{% endfor %}
+</ul>
+</body>
+</html>

@@ -1,0 +1,64 @@
+"""Write the site's HTML and JavaScript files."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader
+
+from .checks import summarize
+from .config import CENTERS, CHART_BASE, CHART_TYPES, SITE_NAME
+from .parse import SiteData
+
+HERE = Path(__file__).parent
+
+
+def _script(target: Path, statement: str, value) -> None:
+    # Script files, not JSON, so that the site also works opened from a folder.
+    # ASCII output keeps every character valid inside a script.
+    text = json.dumps(value, separators=(",", ":"))
+    target.write_text(f"{statement}{text};\n", encoding="utf-8")
+
+
+def write_site(data: SiteData, out: Path) -> None:
+    centers = {center: CENTERS[center] for center in data.centers}
+    out.mkdir(parents=True)
+    (out / "data").mkdir()
+    for asset in (HERE / "static").iterdir():
+        shutil.copy(asset, out / asset.name)
+
+    _script(out / "data" / "site.js", "window.SITE=", {
+        "cycle": data.cycle,
+        "start": data.start.isoformat(),
+        "end": data.end.isoformat(),
+        "base": CHART_BASE.format(cycle=data.cycle),
+        "types": {code: label for code, label, _ in CHART_TYPES},
+        "centers": centers,
+    })
+    _script(out / "data" / "airports.js", "window.AIRPORTS=", [
+        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace]
+        for center, airports in data.centers.items() for a in airports
+    ])
+
+    env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True,
+                      trim_blocks=True, lstrip_blocks=True)
+    shared = {"site_name": SITE_NAME, "centers": centers, "cycle": data.cycle,
+              "start": data.start, "end": data.end}
+    for center, airports in data.centers.items():
+        _script(out / "data" / f"{center}.js",
+                f"(window.CHARTS=window.CHARTS||{{}}).{center}=", {
+                    a.ident: {"name": a.name, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
+                    for a in airports
+                })
+        page = env.get_template("center.html").render(
+            **shared, center=center, center_name=CENTERS[center],
+            main_airports=[a for a in airports if a.airspace != "E"],
+            echo_airports=[a for a in airports if a.airspace == "E"])
+        (out / f"{center}.html").write_text(page, encoding="utf-8")
+
+    summary = summarize(data)
+    index = env.get_template("index.html").render(**shared, counts=summary["centers"])
+    (out / "index.html").write_text(index, encoding="utf-8")
+    (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

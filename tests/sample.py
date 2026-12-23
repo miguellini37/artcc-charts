@@ -1,0 +1,54 @@
+"""Small made-up FAA files, for tests that must run without the network."""
+
+import zipfile
+from pathlib import Path
+
+XML = """<?xml version="1.0" encoding="utf-8"?>
+<digital_tpp {cycle_name}="{cycle}" from_edate="0901Z  11/26/26" to_edate="0901Z  12/24/26">
+{states}</digital_tpp>
+"""
+
+
+def record(code, name, pdf, action=""):
+    return (f"<record><chartseq>1</chartseq><chart_code>{code}</chart_code><chart_name>{name}</chart_name>"
+            f"<useraction>{action}</useraction><pdf_name>{pdf}</pdf_name></record>")
+
+
+AIRPORTS = [  # state, city, name, ident, icao, center, class, records
+    ("CO", "DENVER", "DENVER INTL", "DEN", "KDEN", "ZDV", "B", [
+        record("DP", "PLAINS TWO", "09077PLAINS.PDF"),
+        record("STAR", "AALLE FOUR (RNAV)", "09077AALLE.PDF"),
+        record("STAR", "AALLE FOUR (RNAV), CONT.1", "09077AALLE_C.PDF"),
+        record("IAP", "ILS OR LOC RWY 07", "09077IL7.PDF"),
+        record("MIN", "TAKEOFF MINIMUMS", "SW1TO.PDF"),
+        record("APD", "AIRPORT DIAGRAM", "09077AD.PDF"),
+        record("IAP", "GONE RWY 09", "DELETED_JOB.PDF", "D"),
+        record("XYZ", "NEW KIND", "09077XYZ.PDF")]),
+    ("CO", "COLORADO SPRINGS", "CITY OF COLORADO SPRINGS MUNI", "COS", "KCOS", "ZDV", "C",
+     [record("STR", "DBRRY ONE", "DBRRY.PDF")]),
+    ("CO", "AKRON", "COLORADO PLAINS RGNL", "AKO", "KAKO", "ZDV", "", [record("IAP", "RNAV (GPS) RWY 29", "R29.PDF")]),
+    ("NE", "RUSHVILLE", "MODISETT", "9V5", "", "ZDV", "", [record("IAP", "RNAV (GPS) RWY 14", "R14.PDF")]),
+    ("OH", "CLEVELAND", "CLEVELAND-HOPKINS INTL", "CLE", "KCLE", "ZOB", "B", [record("APD", "AIRPORT DIAGRAM", "CLEAD.PDF")]),
+    ("AK", "ANCHORAGE", "TED STEVENS ANCHORAGE INTL", "ANC", "PANC", "ZAN", "C", [record("APD", "AIRPORT DIAGRAM", "ANCAD.PDF")]),
+    ("HI", "HONOLULU", "DANIEL K INOUYE INTL", "HNL", "PHNL", "ZHN", "B", [record("APD", "AIRPORT DIAGRAM", "HNLAD.PDF")]),
+    ("XX", "NOWHERE", "NOWHERE", "NWR", "", "", "", [record("APD", "AIRPORT DIAGRAM", "NWRAD.PDF")]),
+]
+
+
+def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
+    folder.mkdir(parents=True, exist_ok=True)
+    states = "".join(
+        f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '
+        f'icao_ident="{icao}">{"".join(records)}</airport_name></city_name></state_code>\n'
+        for state, city, name, ident, icao, _, _, records in AIRPORTS)
+    files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip"}
+    files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
+    rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"', '"DEN","H","ZLA","NON-ATCT"']
+    rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}"' for a in AIRPORTS]
+    with zipfile.ZipFile(files["airports"], "w") as archive:
+        archive.writestr("APT_BASE.csv", "\n".join(rows))
+    rows = ['"ARPT_ID","CLASS_B_AIRSPACE","CLASS_C_AIRSPACE","CLASS_D_AIRSPACE"']
+    rows += [f'"{a[3]}",' + ",".join('"Y"' if a[6] == letter else '""' for letter in "BCD") for a in AIRPORTS]
+    with zipfile.ZipFile(files["airspace"], "w") as archive:
+        archive.writestr("CLS_ARSP.csv", "\n".join(rows))
+    return files

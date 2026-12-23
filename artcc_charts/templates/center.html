@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ center }} · {{ site_name }}</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-center="{{ center }}">
+<header>
+  <nav class="bar" aria-label="Airports">
+    <select id="center" aria-label="Center">
+{% for id, name in centers.items() %}
+      <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
+{% endfor %}
+    </select>
+{% for a in main_airports %}
+    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
+{% endfor %}
+{% if echo_airports %}
+    <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">E</button>
+{% endif %}
+    <div class="search">
+      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport in any center" autocomplete="off" spellcheck="false">
+      <div id="results" hidden></div>
+    </div>
+    <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
+  </nav>
+  <div id="expired" role="alert" hidden></div>
+  <div class="bar echo" id="echo" hidden>
+{% for a in echo_airports %}
+    <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
+{% endfor %}
+  </div>
+  <div class="bar pins" id="pins" aria-label="Pinned charts" hidden></div>
+</header>
+<main>
+  <section id="list" aria-label="Charts">
+    <div id="heading" hidden></div>
+    <div id="filters" hidden></div>
+    <div id="charts"><p class="hint">Pick an airport above.</p></div>
+  </section>
+  <section id="viewer" aria-label="Chart viewer"></section>
+</main>
+<noscript><p class="hint">This site needs JavaScript.</p></noscript>
+<script src="data/site.js"></script>
+<script src="data/{{ center }}.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

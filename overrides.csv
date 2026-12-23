@@ -1,0 +1,3 @@
+# Airports to show under a different center than the one the FAA lists.
+# One per line, airport then center, for example:
+# ABC,ZDV

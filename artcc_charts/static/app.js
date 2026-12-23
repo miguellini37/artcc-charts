@@ -1,0 +1,309 @@
+"use strict";
+(() => {
+  const CENTER = document.body.dataset.center;
+  const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
+  const PIN_KEY = "artcc.pins";
+  const $ = (id) => document.getElementById(id);
+  const phone = matchMedia("(max-width: 760px)");
+
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  // Storage can be switched off in the browser. The site then works without memory.
+  const store = {
+    get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+    set(key, value) { try { localStorage.setItem(key, value); } catch { /* not saved */ } },
+  };
+
+  const scripts = {};
+  const loadScript = (src) => scripts[src] ??= new Promise((resolve, reject) => {
+    const node = make("script");
+    node.src = src;
+    node.onload = resolve;
+    node.onerror = () => { delete scripts[src]; reject(new Error(`could not load ${src}`)); };
+    document.head.append(node);
+  });
+  const chartsOf = async (center) => {
+    if (!window.CHARTS[center]) await loadScript(`data/${center}.js`);
+    return window.CHARTS[center];
+  };
+
+  // ---- Chart identity ----
+  // Departures and arrivals carry a revision number in their name (AALLE FOUR).
+  // Leaving it out lets links and pins follow a chart into the next revision.
+  const REVISION = /\s(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE)(?=\s*(\(|,|$))/;
+  const stableName = (type, name) => type === "dp" || type === "star" ? name.replace(REVISION, "") : name;
+  const slug = (type, name) => stableName(type, name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const hashOf = (airport, chart) => `#${airport}` + (chart ? `/${chart[0]}/${slug(chart[0], chart[1])}` : "");
+  const findChart = (airport, type, name) => {
+    const charts = airport?.charts.filter((c) => c[0] === type) ?? [];
+    return charts.find((c) => c[1] === name) ?? charts.find((c) => slug(type, c[1]) === slug(type, name));
+  };
+
+  // ---- Current page state ----
+  let airportId = null;
+  let openChart = null; // { center, airport, chart }
+  let filter = "all";
+  const sameChart = (a, center, airport, chart) =>
+    a && a.center === center && a.airport === airport && a.chart[0] === chart[0] && a.chart[1] === chart[1];
+
+  function showAirport(id) {
+    const airport = window.CHARTS[CENTER][id];
+    if (!airport) return false;
+    if (id !== airportId) filter = "all";
+    airportId = id;
+    document.title = `${id} · ${CENTER}`;
+    document.querySelectorAll("[data-airport]").forEach((tab) => {
+      const active = tab.dataset.airport === id;
+      tab.classList.toggle("active", active);
+      if (active) tab.setAttribute("aria-current", "true"); else tab.removeAttribute("aria-current");
+      if (active && tab.closest("#echo")) toggleEcho(true);
+    });
+    $("heading").hidden = false;
+    $("heading").textContent = airport.name;
+    drawFilters();
+    drawCharts();
+    $("list").scrollTop = 0;
+    return true;
+  }
+
+  function drawFilters() {
+    const present = new Set(window.CHARTS[CENTER][airportId].charts.map((c) => c[0]));
+    const box = $("filters");
+    box.hidden = present.size < 2;
+    box.replaceChildren(...[["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {
+      const button = make("button", "", label);
+      button.setAttribute("aria-pressed", String(type === filter));
+      button.onclick = () => { filter = type; drawFilters(); drawCharts(); };
+      return button;
+    }));
+  }
+
+  function drawCharts() {
+    if (!airportId) return;
+    const pins = readPins();
+    $("charts").replaceChildren(...window.CHARTS[CENTER][airportId].charts
+      .filter((c) => filter === "all" || c[0] === filter)
+      .map((chart) => {
+        const [type, name] = chart;
+        const box = make("div", `chart t-${type}`);
+        if (name.length > 32) box.classList.add("long-name");
+        if (sameChart(openChart, CENTER, airportId, chart)) box.classList.add("active");
+        const open = make("button", "open", name);
+        open.onclick = () => view(CENTER, airportId, chart);
+        box.append(open, pinButton(pins, chart));
+        return box;
+      }));
+  }
+
+  function view(center, airport, chart) {
+    const url = SITE.base + encodeURIComponent(chart[2]);
+    // Phones cannot show a PDF inside a page, so the chart gets its own tab.
+    if (phone.matches) window.open(url, "_blank", "noopener");
+    openChart = { center, airport, chart };
+    if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
+    drawViewer(url);
+    drawCharts();
+    drawPins();
+  }
+
+  function drawViewer(url) {
+    const title = make("div", "title");
+    title.append(make("span", "", `${openChart.airport} ${openChart.chart[1]}`));
+    const link = make("a", "", "Open at FAA");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    title.append(link);
+    const pdf = make("object");
+    pdf.type = "application/pdf";
+    pdf.data = url;
+    pdf.setAttribute("aria-label", `${openChart.airport} ${openChart.chart[1]}`);
+    pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
+    $("viewer").replaceChildren(title, pdf);
+  }
+
+  // ---- Pins ----
+  // A pin is { center, airport, type, name, expires }. No expiry means long-term.
+  function readPins() {
+    let pins;
+    try { pins = JSON.parse(store.get(PIN_KEY)); } catch { /* unreadable, start again */ }
+    if (!Array.isArray(pins)) return [];
+    return pins.filter((p) => p && SITE.centers[p.center] && (!p.expires || p.expires > Date.now()));
+  }
+  const pinMatches = (p, center, airport, type, name) =>
+    p.center === center && p.airport === airport && p.type === type && slug(type, p.name) === slug(type, name);
+
+  function writePins(pins) {
+    store.set(PIN_KEY, JSON.stringify(pins));
+    drawCharts();
+    drawPins();
+  }
+
+  // Each click moves a chart on: not pinned, short-term, long-term, not pinned.
+  function cyclePin([type, name]) {
+    const pins = readPins();
+    const at = pins.findIndex((p) => pinMatches(p, CENTER, airportId, type, name));
+    if (at < 0) pins.push({ center: CENTER, airport: airportId, type, name, expires: Date.now() + SHORT_PIN_MS });
+    else if (pins[at].expires) pins[at] = { ...pins[at], expires: null };
+    else pins.splice(at, 1);
+    writePins(pins);
+  }
+
+  function pinButton(pins, chart) {
+    const [type, name] = chart;
+    const pin = pins.find((p) => pinMatches(p, CENTER, airportId, type, name));
+    const state = !pin ? "" : pin.expires ? "short" : "long";
+    const label = { "": "Pin for 12 hours", short: "Pinned for 12 hours. Click to keep it", long: "Pinned until removed. Click to remove" }[state];
+    const button = make("button", `set-pin ${state && "on"} ${state}`);
+    button.title = label;
+    button.setAttribute("aria-label", `${name}: ${label}`);
+    button.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.5h6l-1 5 2.5 3h-9l2.5-3zM8 9.5v5"/></svg>';
+    button.onclick = () => {
+      const id = slug(type, name);
+      cyclePin(chart);
+      // The list was redrawn, so give keyboard users their place back.
+      [...document.querySelectorAll(".chart")].find((b) => slug(type, b.firstChild.textContent) === id && b.classList.contains(`t-${type}`))?.lastChild.focus();
+    };
+    return button;
+  }
+
+  let pinDraw = 0;
+  async function drawPins() {
+    const draw = ++pinDraw;
+    const pins = readPins();
+    const centers = [...new Set(pins.map((p) => p.center))];
+    const failed = new Set();
+    await Promise.all(centers.map((c) => chartsOf(c).catch(() => failed.add(c))));
+    if (draw !== pinDraw) return; // a newer redraw has started
+
+    const nodes = pins.map((pin) => {
+      const chart = failed.has(pin.center) ? undefined : findChart(window.CHARTS[pin.center][pin.airport], pin.type, pin.name);
+      const box = make("span", `pin t-${pin.type} ${pin.expires ? "short" : "long"}`);
+      const open = make("button");
+      open.append(make("b", "", pin.airport), ` ${chart ? chart[1] : pin.name}`);
+      if (pin.expires) {
+        const hours = Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
+        open.append(" ", make("small", "", `${hours}h`));
+      }
+      if (chart) {
+        open.title = pin.expires ? "Short-term pin" : "Long-term pin";
+        open.onclick = () => view(pin.center, pin.airport, chart);
+        if (sameChart(openChart, pin.center, pin.airport, chart)) box.classList.add("active");
+      } else {
+        const why = failed.has(pin.center) ? "Could not load this chart. Reload the page to try again."
+          : `${pin.airport} ${pin.name} is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`;
+        box.classList.add("gone");
+        open.title = why;
+        open.onclick = () => { openChart = null; $("viewer").replaceChildren(make("p", "hint", why)); drawCharts(); drawPins(); };
+      }
+      const remove = make("button", "", "×");
+      remove.title = "Remove pin";
+      remove.setAttribute("aria-label", `Remove pin: ${pin.airport} ${pin.name}`);
+      remove.onclick = () => writePins(readPins().filter((p) => !pinMatches(p, pin.center, pin.airport, pin.type, pin.name)));
+      box.append(open, remove);
+      return box;
+    });
+    if (pins.some((p) => p.expires)) {
+      const clear = make("button", "", "Clear short-term");
+      clear.id = "clear-short";
+      clear.onclick = () => writePins(readPins().filter((p) => !p.expires));
+      nodes.push(clear);
+    }
+    $("pins").replaceChildren(...nodes);
+    $("pins").hidden = pins.length === 0;
+  }
+
+  // ---- Search ----
+  const results = $("results");
+  async function search() {
+    const query = $("search").value.trim().toUpperCase();
+    if (!query) { results.hidden = true; return; }
+    try { await loadScript("data/airports.js"); } catch {
+      results.replaceChildren(make("p", "", "Search could not load. Reload the page to try again."));
+      results.hidden = false;
+      return;
+    }
+    if (query !== $("search").value.trim().toUpperCase()) return;
+    const rank = ([id, icao, name, city]) =>
+      id === query || icao === query ? 0 : id.startsWith(query) || icao.startsWith(query) ? 1
+        : city.startsWith(query) || name.startsWith(query) ? 2 : `${city} ${name}`.includes(query) ? 3 : 9;
+    const found = window.AIRPORTS.map((a) => [rank(a), a]).filter(([r]) => r < 9)
+      .sort(([r, a], [s, b]) => r - s || (a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0)).slice(0, 12);
+    results.replaceChildren(...found.map(([, [id, , name, city, state, center, airspace]], i) => {
+      const link = make("a", i === 0 ? "selected" : "");
+      link.href = `${center}.html#${id}`;
+      link.append(make("span", `class-${airspace.toLowerCase()}`, id), ` ${name} `, make("small", "", `${city}, ${state} · ${center}`));
+      link.onclick = closeSearch;
+      return link;
+    }));
+    if (!found.length) results.append(make("p", "", "No airport with charts matches."));
+    results.hidden = false;
+  }
+  function closeSearch() { $("search").value = ""; results.hidden = true; }
+  $("search").oninput = search;
+  $("search").onkeydown = (event) => {
+    const links = [...results.querySelectorAll("a")];
+    const at = links.findIndex((a) => a.classList.contains("selected"));
+    if (event.key === "Escape") closeSearch();
+    else if (event.key === "Enter") links[at]?.click();
+    else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
+      event.preventDefault();
+      links[at]?.classList.remove("selected");
+      links[(at + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length].classList.add("selected");
+    }
+  };
+  document.addEventListener("click", (event) => { if (!event.target.closest(".search")) results.hidden = true; });
+
+  // ---- Airport rows, links and page start ----
+  function toggleEcho(open) {
+    if (!$("echo-toggle")) return;
+    $("echo").hidden = !open;
+    $("echo-toggle").setAttribute("aria-expanded", String(open));
+  }
+  $("echo-toggle")?.addEventListener("click", () => toggleEcho($("echo").hidden));
+  document.querySelectorAll("[data-airport]").forEach((tab) => {
+    tab.onclick = () => {
+      if (tab.dataset.airport === airportId) return;
+      history.pushState(null, "", hashOf(tab.dataset.airport));
+      showAirport(tab.dataset.airport);
+    };
+  });
+  $("center").onchange = (event) => { location.href = `${event.target.value}.html`; };
+
+  function openFromLink() {
+    let parts;
+    try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
+    const [id, type, name] = parts;
+    if (!id) return;
+    if (!showAirport(id.toUpperCase())) {
+      $("charts").replaceChildren(make("p", "hint", `${id} is not in ${CENTER}, or has no charts. Try the search.`));
+      return;
+    }
+    if (!type) return;
+    const chart = window.CHARTS[CENTER][airportId].charts.find((c) => c[0] === type && slug(c[0], c[1]) === name);
+    if (!chart) $("viewer").replaceChildren(make("p", "hint", `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`));
+    else if (!phone.matches) view(CENTER, airportId, chart);
+  }
+
+  function checkExpiry() {
+    const late = Date.now() >= Date.parse(SITE.end);
+    $("expired").hidden = !late;
+    if (late) $("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
+  }
+
+  window.addEventListener("hashchange", openFromLink);
+  window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
+  window.addEventListener("storage", (event) => { if (event.key === PIN_KEY) { drawCharts(); drawPins(); } });
+  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); }, 5 * 60 * 1000);
+
+  store.set("artcc.center", CENTER);
+  $("center").value = CENTER; // browsers may restore an old choice on Back
+  checkExpiry();
+  openFromLink();
+  drawPins();
+})();

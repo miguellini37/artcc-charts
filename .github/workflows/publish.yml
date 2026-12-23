@@ -1,0 +1,78 @@
+name: Update and publish charts
+
+on:
+  schedule:
+    # FAA cycles take effect at 0901Z. The later runs cover a late or failed first one.
+    - cron: "10 9 * * *"
+    - cron: "40 10 * * *"
+    - cron: "10 15 * * *"
+  push:
+    branches: [main]
+    paths-ignore: [last-build.json, "**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+      summary: ${{ steps.build.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python -m unittest
+      - name: Build if there is a new FAA cycle
+        id: build
+        env:
+          FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
+        run: |
+          mkdir -p site
+          if [ -f last-build.json ]; then cp last-build.json site/build.json; fi
+          python -m artcc_charts $FORCE
+          if [ -f site/index.html ]; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+            echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.build.outputs.built == 'true'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+      # Recorded only after the site is up, so a failed publish is tried again. The
+      # commit each cycle also stops GitHub pausing the schedule for inactivity.
+      - uses: actions/checkout@v7
+      - name: Record the published cycle
+        env:
+          SUMMARY: ${{ needs.build.outputs.summary }}
+        run: |
+          python3 -c 'import json, os; print(json.dumps(json.loads(os.environ["SUMMARY"]), indent=2))' > last-build.json
+          git add last-build.json
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Publish FAA cycle $(python3 -c 'import json; print(json.load(open("last-build.json"))["cycle"])')"
+            git push
+          fi
