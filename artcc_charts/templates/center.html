@@ -9,7 +9,7 @@
 </head>
 <body data-center="{{ center }}">
 <header>
-  <nav class="bar" aria-label="Airports">
+  <div class="bar menu">
     <select id="center" aria-label="Center">
 {% for id, name in centers.items() %}
       <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
@@ -19,17 +19,19 @@
       <button data-codes="faa" title="Show FAA identifiers, such as DEN">FAA</button>
       <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
     </span>
+    <div class="search">
+      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport in any center" autocomplete="off" spellcheck="false">
+      <div id="results" hidden></div>
+    </div>
+    <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
+  </div>
+  <nav class="bar" aria-label="Airports">
 {% for a in main_airports %}
     <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
     <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">E</button>
 {% endif %}
-    <div class="search">
-      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport in any center" autocomplete="off" spellcheck="false">
-      <div id="results" hidden></div>
-    </div>
-    <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
   </nav>
   <div id="expired" role="alert" hidden></div>
   <div class="bar echo" id="echo" hidden>

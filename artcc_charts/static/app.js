@@ -367,6 +367,7 @@
 
   function checkExpiry() {
     const late = Date.now() >= Date.parse(SITE.end);
+    $("cycle").classList.toggle("outside", late || Date.now() < Date.parse(SITE.start));
     $("expired").hidden = !late;
     if (late) $("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
   }
