@@ -2,9 +2,10 @@
 (() => {
   const CENTER = document.body.dataset.center;
   const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
-  const PIN_KEY = "artcc.pins";
-  const RECENT_KEY = "artcc.recent";
-  const ORDER_KEY = "artcc.center-order";
+  // SAVED, from head.html, starts the name of everything saved in the browser.
+  const PIN_KEY = `${SAVED}pins`;
+  const RECENT_KEY = `${SAVED}recent`;
+  const ORDER_KEY = `${SAVED}center-order`;
   const RECENT_SHOWN = 8;
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
@@ -55,8 +56,8 @@
   // Pins, links and data always use the FAA identifier. Only what is shown changes.
   // Each center has its own setting, which also applies to its airports in pins and search.
   // Until someone uses the switch there, it follows the default from the Preferences page.
-  const CODES_KEY = "artcc.codes.";
-  const DEFAULT_CODES_KEY = "artcc.default-codes";
+  const CODES_KEY = `${SAVED}codes.`;
+  const DEFAULT_CODES_KEY = `${SAVED}default-codes`;
   const codesFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
   const codeOf = (center, id, icao = airportIn(center, id)?.icao) =>
     codesFor(center) === "icao" && icao ? icao : id;
@@ -69,6 +70,7 @@
       document.title = `${codeOf(CENTER, airportId)} · ${CENTER}`;
       drawHeading();
     }
+    drawEcho();
     const shown = document.querySelector("#viewer .title span");
     if (shown && openChart) shown.textContent = chartTitle();
     drawPins();
@@ -95,8 +97,8 @@
       const active = tab.dataset.airport === id;
       tab.classList.toggle("active", active);
       if (active) tab.setAttribute("aria-current", "true"); else tab.removeAttribute("aria-current");
-      if (active && tab.closest("#echo")) toggleEcho(true);
     });
+    addEcho(id);
     drawHeading();
     drawFilters();
     drawCharts();
@@ -363,13 +365,77 @@
     $("echo-toggle").setAttribute("aria-expanded", String(open));
   }
   $("echo-toggle")?.addEventListener("click", () => toggleEcho($("echo").hidden));
-  document.querySelectorAll("[data-airport]").forEach((tab) => {
-    tab.onclick = () => {
-      if (tab.dataset.airport === airportId) return;
-      history.pushState(null, "", hashOf(tab.dataset.airport));
-      showAirport(tab.dataset.airport);
+  function pickAirport(id) {
+    if (id === airportId) return;
+    history.pushState(null, "", hashOf(id));
+    showAirport(id);
+  }
+  document.querySelectorAll("[data-airport]").forEach((tab) => { tab.onclick = () => pickAirport(tab.dataset.airport); });
+
+  // Before the ECHO button: this center's pinned ECHO airports, then the last ones opened. Both are in
+  // the order of the full ECHO list, where codes that start with a number come last.
+  // Recent ones are stored newest first. A pin is { airport, expires }, with no expiry if long-term.
+  const ECHO_KEY = `${SAVED}echo.${CENTER}`;
+  const ECHO_PIN_KEY = `${SAVED}echo-pins.${CENTER}`;
+  const ECHO_SHOWN = 6;
+  const ECHO_KEPT = 30; // spares, to fill the gap when a recent airport gets pinned
+  const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
+  function readEcho(key) {
+    let list;
+    try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
+    return Array.isArray(list) ? list : [];
+  }
+  const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
+  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => isEcho(p?.airport) && (!p.expires || p.expires > Date.now()));
+  function addEcho(id) {
+    if (isEcho(id)) {
+      store.set(ECHO_KEY, JSON.stringify([id, ...recentEcho().filter((other) => other !== id)].slice(0, ECHO_KEPT)));
+      if (!recentEcho().includes(id)) toggleEcho(true); // storage is off, so show it in the full list
+    }
+    drawEcho();
+  }
+  // Each click moves an airport on, as with charts: not pinned, short-term, long-term, not pinned.
+  $("pin-airport").onclick = () => {
+    const pins = echoPins();
+    const at = pins.findIndex((p) => p.airport === airportId);
+    if (at < 0) pins.push({ airport: airportId, expires: Date.now() + SHORT_PIN_MS });
+    else if (pins[at].expires) pins[at] = { airport: airportId, expires: null };
+    else pins.splice(at, 1);
+    store.set(ECHO_PIN_KEY, JSON.stringify(pins));
+    drawEcho();
+  };
+  function drawEcho() {
+    const box = $("echo-recent");
+    if (!box) return; // no ECHO airports in this center
+    const pins = echoPins();
+    const hoursLeft = (pin) => Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.airport : null;
+    const tabOf = (id, pin) => {
+      const tab = make("button", "tab class-e", codeOf(CENTER, id));
+      tab.dataset.airport = id;
+      tab.title = window.CHARTS[CENTER][id].name;
+      if (pin) tab.title += pin.expires ? `. Pinned, ${hoursLeft(pin)}h left` : ". Pinned until removed";
+      if (id === airportId) { tab.classList.add("active"); tab.setAttribute("aria-current", "true"); }
+      tab.onclick = () => pickAirport(id);
+      return tab;
     };
-  });
+    const order = [...document.querySelectorAll("#echo [data-airport]")].map((tab) => tab.dataset.airport);
+    const asListed = (a, b) => order.indexOf(a.dataset.airport) - order.indexOf(b.dataset.airport);
+    const tabs = [
+      ...pins.map((pin) => tabOf(pin.airport, pin)).sort(asListed),
+      ...recentEcho().filter((id) => !pins.some((p) => p.airport === id)).slice(0, ECHO_SHOWN).map((id) => tabOf(id)).sort(asListed),
+    ];
+    box.replaceChildren(...tabs);
+    tabs.find((tab) => tab.dataset.airport === focused)?.focus();
+
+    const button = $("pin-airport");
+    const pin = pins.find((p) => p.airport === airportId);
+    button.hidden = !isEcho(airportId);
+    button.className = `set-pin ${!pin ? "" : pin.expires ? "on short" : "on long"}`;
+    button.innerHTML = PIN_ICON;
+    button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
+    button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
+  }
   function drawCenterMenu() {
     const byName = store.get(ORDER_KEY) === "name";
     const label = ([id, name]) => byName ? `${name} ${id}` : `${id} ${name}`;
@@ -409,11 +475,11 @@
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
   const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); };
-  window.addEventListener("storage", (event) => { if (event.key !== "artcc.center") drawStored(); });
+  window.addEventListener("storage", (event) => { if (event.key !== `${SAVED}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
-  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); }, 5 * 60 * 1000);
+  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
 
-  store.set("artcc.center", CENTER);
+  store.set(`${SAVED}center`, CENTER);
   drawCenterMenu();
   checkExpiry();
   openFromLink();

@@ -1,13 +1,25 @@
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script>
+// The dev copy, under /dev/, shares its web address with the live site, so it saves under other names.
+var SAVED = "artcc.";
+if (/\/dev\/[^\/]*$/.test(location.pathname)) {
+  SAVED = "artcc-dev.";
+  document.documentElement.classList.add("dev");
+}
 // Runs before the page is drawn, so that it never flashes in the wrong colors.
 function applyColors() {
   var colors;
-  try { colors = localStorage.getItem("artcc.colors"); } catch (e) {}
+  try { colors = localStorage.getItem(SAVED + "colors"); } catch (e) {}
   document.documentElement.dataset.colors = colors || "dark";
 }
 applyColors();
+try {
+  // The code switch began in Anchorage only, saved under this shorter name.
+  var oldCodes = localStorage.getItem(SAVED + "codes");
+  if (oldCodes && !localStorage.getItem(SAVED + "codes.ZAN")) localStorage.setItem(SAVED + "codes.ZAN", oldCodes);
+  localStorage.removeItem(SAVED + "codes");
+} catch (e) {}
 window.addEventListener("storage", applyColors);
 window.addEventListener("pageshow", applyColors);
 </script>

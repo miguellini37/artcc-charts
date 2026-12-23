@@ -1,12 +1,12 @@
 "use strict";
 // The Preferences page. app.js reads the same storage keys.
 (() => {
-  const PREFIX = "artcc."; // every key this site stores starts with this
-  const CODES_KEY = "artcc.codes."; // plus a center: that center's own choice
+  const PREFIX = SAVED; // from head.html. Every key this site stores starts with it
+  const CODES_KEY = `${SAVED}codes.`; // plus a center: that center's own choice
   const SETTINGS = {
-    codes: { key: "artcc.default-codes", fallback: "faa" },
-    order: { key: "artcc.center-order", fallback: "code" },
-    colors: { key: "artcc.colors", fallback: "dark" },
+    codes: { key: `${SAVED}default-codes`, fallback: "faa" },
+    order: { key: `${SAVED}center-order`, fallback: "code" },
+    colors: { key: `${SAVED}colors`, fallback: "dark" },
   };
   const $ = (id) => document.getElementById(id);
 

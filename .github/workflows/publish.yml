@@ -10,6 +10,11 @@ on:
     branches: [main]
     paths-ignore: [last-build.json, "**.md"]
   workflow_dispatch:
+    inputs:
+      for_dev:
+        description: Started by a change to dev, so fail if dev does not build
+        type: boolean
+        default: false
 
 concurrency:
   group: publish
@@ -44,11 +49,13 @@ jobs:
         id: build
         env:
           FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
+          DEV_REQUIRED: ${{ inputs.for_dev }}
         run: |
           mkdir -p site
           if [ -f last-build.json ]; then cp last-build.json site/build.json; fi
           python -m artcc_charts $FORCE
           if [ -f site/index.html ]; then
+            bash .github/build-dev.sh
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
           fi

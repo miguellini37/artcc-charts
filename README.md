@@ -47,12 +47,56 @@ On GitHub, `.github/workflows/publish.yml` does all of this and publishes to Git
 Pages. In the repository's settings, set Pages to publish from GitHub Actions.
 `last-build.json` records the cycle that is online.
 
+## Branches
+
+- `main` is the live site: <https://mullaneywt.github.io/artcc-charts/>
+- `dev` is where changes go first: <https://mullaneywt.github.io/artcc-charts/dev/>
+
+Pushing to either one updates its copy in a few minutes. Every publish is done by the
+workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder. If `dev`
+does not build, the live site still updates. The dev copy is marked at the bottom of each
+page, and saves its pins and preferences apart from the live site's.
+
+To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
+
+### Release dev to main
+
+1. Bring `main` into `dev`, so that the release holds only new work:
+   `git checkout dev && git pull && git merge origin/main && git push`
+2. Try the changes on the dev copy.
+3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
+   and list what changes for visitors.
+4. The site's owner approves it, and it is merged with **Create a merge commit**. Squashing
+   would make the next release conflict. Keep the `dev` branch.
+5. Check the live site once the publish run finishes.
+
+To undo a release, revert its merge commit on `main`, then bring `main` into `dev`.
+
+An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it too.
+
 ## Change what it shows
 
 - `overrides.csv` moves an airport to a different center.
 - `artcc_charts/config.py` lists the centers, chart types and check limits.
 - `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
   browser code.
+
+## What visitors' browsers save
+
+The site saves these in `localStorage`. On the dev copy they start with `artcc-dev.` instead. Changes must keep reading what earlier versions
+saved: add a new name instead of changing a format, or convert the old data.
+
+| Name | Holds |
+| --- | --- |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
+| `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
+| `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
+| `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
+| `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
+| `artcc.default-codes` | `faa` or `icao` |
+| `artcc.center-order` | `code` or `name` |
+| `artcc.colors` | `blue`, `dark` or `light` |
+| `artcc.center` | The last center opened |
 
 ## Test
 
