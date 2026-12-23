@@ -76,8 +76,9 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 
 ## Change what it shows
 
-- `artcc_charts/static/flyer.webp` is the flyer that opens over the first page. To change it,
-  replace the file, and update its description and size in `artcc_charts/templates/flyer.html`.
+- `artcc_charts/static/flyer.webp` is the flyer that opens over the first page and heads the About
+  page. To change it, replace the file, and update its description and size in
+  `artcc_charts/templates/flyer-image.html`.
 - `overrides.csv` moves an airport to a different center.
 - `artcc_charts/config.py` lists the centers, single-center sites, chart types and check limits.
 - `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
