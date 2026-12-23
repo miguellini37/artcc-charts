@@ -5,17 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ site_name }}</title>
 {% include "head.html" %}
-{% if single %}
-<script>location.replace("{{ single }}.html");</script>
-{% else %}
 <script>
-// Reopen the last center used, unless the visitor asked for this list.
-try {
-  var last = localStorage.getItem(SAVED + "center");
-  if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
-} catch (e) {}
-</script>
+function openCharts() {
+{% if single %}
+  location.replace("{{ single }}.html");
+{% else %}
+  // Reopen the last center used, unless the visitor asked for this list.
+  try {
+    var last = localStorage.getItem(SAVED + "center");
+    if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
+  } catch (e) {}
 {% endif %}
+}
+// The flyer comes first, once per visit, until the visitor ticks "Don't show again".
+var showFlyer = true;
+try { showFlyer = !localStorage.getItem(SAVED + "flyer") && !sessionStorage.getItem(SAVED + "flyer"); } catch (e) {}
+if (!showFlyer) openCharts();
+</script>
 </head>
 <body class="home">
 <main>
@@ -28,5 +34,6 @@ try {
 </ul>
 </main>
 {% include "footer.html" %}
+{% include "flyer.html" %}
 </body>
 </html>
