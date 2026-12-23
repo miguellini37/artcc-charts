@@ -15,10 +15,12 @@ from .fetch import fetch_cycle
 from .parse import (combine, read_airports, read_airspace_classes, read_index, read_overrides)
 from .render import write_site
 
+# The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_previous(out: Path) -> dict | None:
+    """Read the summary of the site already in the output folder, if there is one."""
     try:
         return json.loads((out / "build.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -36,6 +38,7 @@ def swap_in(new: Path, out: Path) -> None:
 
 
 def main() -> int:
+    """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     parser = argparse.ArgumentParser(prog="artcc_charts", description=(
         "Build the charts site for the current FAA cycle. Safe to run every day: "
         "it does nothing if the site is already up to date."))

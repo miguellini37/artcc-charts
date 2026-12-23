@@ -12,6 +12,7 @@ from .parse import SiteData
 
 
 def summarize(data: SiteData) -> dict:
+    """Return the cycle and each center's airport and chart counts, as saved in build.json."""
     return {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
@@ -24,6 +25,7 @@ def summarize(data: SiteData) -> dict:
 
 
 def problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
+    """List the reasons not to publish: wrong cycle, too few charts, or airports without a center."""
     found = []
     if data.cycle != cycle.id or data.start != cycle.start:
         found.append(f"asked for cycle {cycle.id} but the FAA index is cycle {data.cycle}, "

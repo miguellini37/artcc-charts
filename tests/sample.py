@@ -3,6 +3,7 @@
 import zipfile
 from pathlib import Path
 
+# The outer part of the chart index. The airports go in the middle.
 XML = """<?xml version="1.0" encoding="utf-8"?>
 <digital_tpp {cycle_name}="{cycle}" from_edate="0901Z  11/26/26" to_edate="0901Z  12/24/26">
 {states}</digital_tpp>
@@ -10,6 +11,7 @@ XML = """<?xml version="1.0" encoding="utf-8"?>
 
 
 def record(code, name, pdf, action=""):
+    """Return the XML for one made-up chart."""
     return (f"<record><chartseq>1</chartseq><chart_code>{code}</chart_code><chart_name>{name}</chart_name>"
             f"<useraction>{action}</useraction><pdf_name>{pdf}</pdf_name></record>")
 
@@ -36,6 +38,7 @@ AIRPORTS = [  # state, city, name, ident, icao, center, class, records
 
 
 def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text: text) -> dict[str, Path]:
+    """Write made-up versions of the three FAA files and return where each one is."""
     folder.mkdir(parents=True, exist_ok=True)
     states = "".join(
         f'<state_code ID="{state}"><city_name ID="{city}"><airport_name ID="{name}" apt_ident="{ident}" '

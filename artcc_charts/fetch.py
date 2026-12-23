@@ -14,16 +14,19 @@ from pathlib import Path
 from .config import METAFILE_URL, NASR_URL
 from .cycle import Cycle
 
+# How the script names itself to the FAA, and how often it tries a failed download.
 HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
 
 
 def _open(url: str, method: str = "GET", **headers: str):
+    """Send a request to the FAA and return the open response."""
     request = urllib.request.Request(url, headers={**HEADERS, **headers}, method=method)
     return urllib.request.urlopen(request, timeout=120)
 
 
 def _save(response, partial: Path) -> None:
+    """Write a response to a file, unzipped, and give the file the date the FAA last changed it."""
     zipped = response.headers.get("Content-Encoding") == "gzip"
     with open(partial, "wb") as out:
         # A download cut short raises EOFError when zipped. Otherwise the size shows it.
@@ -63,6 +66,7 @@ def download(url: str, target: Path) -> Path:
 
 
 def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
+    """Get a cycle's three FAA files and return where each one is."""
     folder = cache / cycle.id
     date = f"{cycle.start:%d_%b_%Y}"
     return {
