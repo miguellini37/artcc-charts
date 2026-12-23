@@ -6,11 +6,10 @@ import argparse
 import json
 import shutil
 import sys
-from datetime import datetime
 from pathlib import Path
 
 from .checks import broken_samples, problems
-from .config import CENTERS, DEV_COPY_START
+from .config import CENTERS
 from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (combine, read_airports, read_airspace_classes, read_index, read_overrides)
@@ -58,8 +57,6 @@ def main() -> int:
     cycle = Cycle.current()
     if args.cycle == "next":
         cycle = cycle.next
-    if args.out == ROOT / "site" and ROOT.name == "dev-copy":
-        cycle = Cycle.at(datetime.fromisoformat(DEV_COPY_START + "T12:00Z"))
     previous = load_previous(args.out)
     if previous and previous["cycle"] == cycle.id and not args.force \
             and set(previous["centers"]) == set(args.centers):

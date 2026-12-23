@@ -65,10 +65,6 @@ CHART_TYPES = [
     ("dau", "Other", {"DAU"}),
 ]
 
-# TEMPORARY, to show the out-of-date warnings on the dev copy. Revert this commit to end it.
-# Only .github/build-dev.sh builds in a folder named dev-copy, so the live sites ignore this.
-DEV_COPY_START = "2026-10-29"  # the start of cycle 2611
-
 # Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.
 CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
