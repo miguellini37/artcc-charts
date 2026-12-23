@@ -363,15 +363,20 @@
   }
   document.querySelectorAll("[data-airport]").forEach((tab) => { tab.onclick = () => pickAirport(tab.dataset.airport); });
 
-  // The last ECHO airports opened in this center, stored newest first and shown by code.
+  // Next to ECHO: this center's pinned ECHO airports, then the last ones opened, each sorted by code.
+  // Recent ones are stored newest first. A pin is { airport, expires }, with no expiry if long-term.
   const ECHO_KEY = `artcc.echo.${CENTER}`;
-  const ECHO_KEPT = 6;
+  const ECHO_PIN_KEY = `artcc.echo-pins.${CENTER}`;
+  const ECHO_SHOWN = 6;
+  const ECHO_KEPT = 30; // spares, to fill the gap when a recent airport gets pinned
   const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
-  function recentEcho() {
+  function readEcho(key) {
     let list;
-    try { list = JSON.parse(store.get(ECHO_KEY)); } catch { /* unreadable, start again */ }
-    return Array.isArray(list) ? list.filter(isEcho).slice(0, ECHO_KEPT) : [];
+    try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
+    return Array.isArray(list) ? list : [];
   }
+  const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
+  const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => isEcho(p?.airport) && (!p.expires || p.expires > Date.now()));
   function addEcho(id) {
     if (isEcho(id)) {
       store.set(ECHO_KEY, JSON.stringify([id, ...recentEcho().filter((other) => other !== id)].slice(0, ECHO_KEPT)));
@@ -379,21 +384,51 @@
     }
     drawEcho();
   }
+  // Each click moves an airport on, as with charts: not pinned, short-term, long-term, not pinned.
+  $("pin-airport").onclick = () => {
+    const pins = echoPins();
+    const at = pins.findIndex((p) => p.airport === airportId);
+    if (at < 0) pins.push({ airport: airportId, expires: Date.now() + SHORT_PIN_MS });
+    else if (pins[at].expires) pins[at] = { airport: airportId, expires: null };
+    else pins.splice(at, 1);
+    store.set(ECHO_PIN_KEY, JSON.stringify(pins));
+    drawEcho();
+  };
   function drawEcho() {
     const box = $("echo-recent");
     if (!box) return; // no ECHO airports in this center
+    const pins = echoPins();
+    const hoursLeft = (pin) => Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.airport : null;
-    const tabs = recentEcho().map((id) => {
+    const tabOf = (id, pin) => {
       const tab = make("button", "tab class-e", codeOf(CENTER, id));
       tab.dataset.airport = id;
       tab.title = window.CHARTS[CENTER][id].name;
+      if (pin) {
+        tab.classList.add("pinned", pin.expires ? "short" : "long");
+        tab.title += pin.expires ? `. Pinned, ${hoursLeft(pin)}h left` : ". Pinned until removed";
+        tab.insertAdjacentHTML("beforeend", PIN_ICON);
+      }
       if (id === airportId) { tab.classList.add("active"); tab.setAttribute("aria-current", "true"); }
       tab.onclick = () => pickAirport(id);
       return tab;
-    }).sort((a, b) => a.textContent < b.textContent ? -1 : 1);
+    };
+    const byCode = (a, b) => a.textContent < b.textContent ? -1 : 1;
+    const tabs = [
+      ...pins.map((pin) => tabOf(pin.airport, pin)).sort(byCode),
+      ...recentEcho().filter((id) => !pins.some((p) => p.airport === id)).slice(0, ECHO_SHOWN).map((id) => tabOf(id)).sort(byCode),
+    ];
     box.replaceChildren("-", ...tabs);
     box.hidden = tabs.length === 0;
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
+
+    const button = $("pin-airport");
+    const pin = pins.find((p) => p.airport === airportId);
+    button.hidden = !isEcho(airportId);
+    button.className = `set-pin ${!pin ? "" : pin.expires ? "on short" : "on long"}`;
+    button.innerHTML = PIN_ICON;
+    button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
+    button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
   }
   function drawCenterMenu() {
     const byName = store.get(ORDER_KEY) === "name";
@@ -436,7 +471,7 @@
   const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); };
   window.addEventListener("storage", (event) => { if (event.key !== "artcc.center") drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
-  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); }, 5 * 60 * 1000);
+  setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
 
   store.set("artcc.center", CENTER);
   drawCenterMenu();
