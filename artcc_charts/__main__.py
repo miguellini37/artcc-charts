@@ -6,6 +6,7 @@ import argparse
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 
 from . import offline
@@ -28,13 +29,37 @@ def load_previous(out: Path) -> dict | None:
         return None
 
 
-def swap_in(new: Path, out: Path) -> None:
-    """Replace the old site only once the new one is complete."""
+def recover(out: Path) -> None:
+    """Put the old site back if an earlier run stopped between the two renames in swap_in."""
     old = out.with_name(out.name + ".old")
-    shutil.rmtree(old, ignore_errors=True)
+    if not out.exists() and load_previous(old):
+        rename(old, out)
+
+
+def rename(source: Path, target: Path) -> None:
+    """Rename a folder, waiting a little in case Windows has a file in it open."""
+    for wait in (0.5, 1, 2, None):
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def swap_in(new: Path, out: Path) -> None:
+    """Replace the old site only once the new one is complete, and put it back if that fails."""
+    old = out.with_name(out.name + ".old")
     if out.exists():
-        out.rename(old)
-    new.rename(out)
+        # Only while the site itself is in place, because this could be the last good copy.
+        shutil.rmtree(old, ignore_errors=True)
+        rename(out, old)
+    try:
+        rename(new, out)
+    except OSError:
+        recover(out)
+        raise
     shutil.rmtree(old, ignore_errors=True)
 
 
@@ -67,6 +92,11 @@ def main() -> int:
     cycle = Cycle.current()
     if args.cycle == "next":
         cycle = cycle.next
+    try:
+        recover(args.out)
+    except OSError as error:
+        print(f"FAILED: {error}\nClose any open files from {args.out}.old and run this again.", file=sys.stderr)
+        return 1
     previous = load_previous(args.out)
     if previous and previous["cycle"] == cycle.id and not args.force \
             and set(previous["centers"]) == set(args.centers) \
@@ -115,11 +145,16 @@ def main() -> int:
             print(f"Note: {name} is not on the FAA's server, so it was not saved")
 
     new = args.out.with_name(args.out.name + ".new")
-    shutil.rmtree(new, ignore_errors=True)
-    write_site(data, new, saved)
-    if saved:
-        offline.place(saved, new)
-    swap_in(new, args.out)
+    try:
+        shutil.rmtree(new, ignore_errors=True)
+        write_site(data, new, saved)
+        if saved:
+            offline.place(saved, new)
+        swap_in(new, args.out)
+    except OSError as error:
+        print(f"FAILED: {error}\nThe existing copy was kept. If a file or folder in it is open, close it "
+              "and run this again.", file=sys.stderr)
+        return 1
     if saved:
         shutil.rmtree(args.cache / cycle.id / offline.FOLDER, ignore_errors=True)
     for folder in args.cache.iterdir():
