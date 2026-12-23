@@ -15,27 +15,34 @@ LENGTH = timedelta(days=28)
 
 @dataclass(frozen=True)
 class Cycle:
+    """One 28-day FAA cycle, known by the moment it takes effect."""
+
     start: datetime
 
     @property
     def end(self) -> datetime:
+        """The moment this cycle expires, which is when the next one takes effect."""
         return self.start + LENGTH
 
     @property
     def id(self) -> str:
+        """The FAA's four-digit name for the cycle, such as 2612: the year, then the cycle's number in it."""
         number = (self.start.timetuple().tm_yday - 1) // 28 + 1
         return f"{self.start:%y}{number:02d}"
 
     @property
     def next(self) -> "Cycle":
+        """The cycle after this one."""
         return Cycle(self.end)
 
     @classmethod
     def at(cls, moment: datetime) -> "Cycle":
+        """Return the cycle in effect at a given moment."""
         return cls(ANCHOR + ((moment - ANCHOR) // LENGTH) * LENGTH)
 
     @classmethod
     def current(cls) -> "Cycle":
+        """Return the cycle in effect now."""
         return cls.at(datetime.now(timezone.utc))
 
 

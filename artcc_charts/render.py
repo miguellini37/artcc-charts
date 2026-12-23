@@ -13,10 +13,12 @@ from . import offline
 from .config import CENTERS, CHART_BASE, CHART_TYPES, SITE_NAME
 from .parse import SiteData
 
+# This package's folder, which holds the templates and static files.
 HERE = Path(__file__).parent
 
 
 def _script(target: Path, statement: str, value) -> None:
+    """Write data as a JavaScript file that a page can load."""
     # Script files, not JSON, so that the site also works opened from a folder.
     # ASCII output keeps every character valid inside a script.
     text = json.dumps(value, separators=(",", ":"))
@@ -24,6 +26,7 @@ def _script(target: Path, statement: str, value) -> None:
 
 
 def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> None:
+    """Write every page, script and data file of the site into a new folder."""
     centers = {center: CENTERS[center] for center in data.centers}
     out.mkdir(parents=True)
     (out / "data").mkdir()

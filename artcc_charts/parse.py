@@ -15,13 +15,17 @@ from pathlib import Path
 from .config import CENTER_FOR_CODE, CENTERS, CHART_TYPES, EXCLUDED_FACILITIES
 from .cycle import parse_faa_date
 
+# Lookups made from CHART_TYPES: display order by type, and type by FAA code.
 TYPE_ORDER = {code: index for index, (code, _, _) in enumerate(CHART_TYPES)}
 TYPE_BY_FAA_CODE = {faa: code for code, _, faa_codes in CHART_TYPES for faa in faa_codes}
+# A plain PDF file name, with no folders or other characters.
 PDF_NAME = re.compile(r"[\w.-]+\.pdf", re.IGNORECASE)
 
 
 @dataclass
 class Chart:
+    """One FAA chart: its type (a code from CHART_TYPES), name and PDF file name."""
+
     type: str
     name: str
     pdf: str
@@ -29,6 +33,8 @@ class Chart:
 
 @dataclass
 class Airport:
+    """One airport with its charts and its airspace class, B to E."""
+
     ident: str
     icao: str
     name: str
@@ -40,6 +46,8 @@ class Airport:
 
 @dataclass
 class ChartIndex:
+    """Everything read from the FAA's XML chart index."""
+
     cycle: str
     start: datetime
     end: datetime
@@ -50,6 +58,8 @@ class ChartIndex:
 
 @dataclass
 class SiteData:
+    """All the data the site is built from, with airports sorted into centers."""
+
     cycle: str
     start: datetime
     end: datetime
@@ -61,6 +71,7 @@ class SiteData:
 
 
 def read_index(path: Path) -> ChartIndex:
+    """Read the FAA's XML chart index into airports, each with its charts in display order."""
     root = ET.parse(path).getroot()
     # The FAA has changed the capitalization of these attributes before.
     header = {key.lower(): value for key, value in root.attrib.items()}
@@ -100,7 +111,9 @@ def read_index(path: Path) -> ChartIndex:
 
 
 def _read_chart(record: ET.Element, unknown: Counter) -> Chart | None:
+    """Turn one XML record into a chart, or None if the chart has been withdrawn."""
     def text(tag: str) -> str:
+        """Return the text inside a tag, or an empty string if the tag is missing or empty."""
         return (record.findtext(tag) or "").strip()
 
     pdf = text("pdf_name")
@@ -141,6 +154,7 @@ def read_airports(zip_path: Path) -> tuple[dict[str, str], set[str]]:
 
 
 def read_airspace_classes(zip_path: Path) -> dict[str, str]:
+    """Return the airspace class, B, C or D, of each airport that has one."""
     letters = ["B", "C", "D"]
     columns = [f"CLASS_{letter}_AIRSPACE" for letter in letters]
     classes: dict[str, str] = {}
@@ -169,6 +183,7 @@ def read_overrides(path: Path) -> dict[str, str]:
 
 def combine(index: ChartIndex, responsible: dict[str, str], towered: set[str],
             classes: dict[str, str], overrides: dict[str, str]) -> SiteData:
+    """Put each airport under its center, and list the airports that are left out."""
     centers: dict[str, list[Airport]] = {center: [] for center in CENTERS}
     excluded, unplaced = [], []
     for airport in index.airports.values():

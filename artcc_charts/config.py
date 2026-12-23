@@ -1,5 +1,6 @@
 """Settings that rarely change: the centers, chart types and FAA addresses."""
 
+# The name shown on every page.
 SITE_NAME = "ARTCC Charts"
 
 # The 21 ARTCCs, as the FAA lists them. Order is the order of the center menu.
@@ -58,6 +59,7 @@ CHART_TYPES = [
     ("dau", "Other", {"DAU"}),
 ]
 
+# Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.
 CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
@@ -65,7 +67,7 @@ NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zi
 # Checks that must pass before a new build replaces the old one.
 MIN_CHARTS_PER_CENTER = 100
 MAX_UNPLACED_AIRPORTS = 10
-MAX_CENTER_SHRINK = 0.25
+MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
 MAX_MISSING_CHARTS = 10  # for an offline copy
 
 # An offline copy downloads these every cycle. They cover many airports in one PDF, and
