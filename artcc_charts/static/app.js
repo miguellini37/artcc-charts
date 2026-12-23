@@ -4,6 +4,7 @@
   const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
   const PIN_KEY = "artcc.pins";
   const RECENT_KEY = "artcc.recent";
+  const ORDER_KEY = "artcc.center-order";
   const RECENT_SHOWN = 8;
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
@@ -50,8 +51,10 @@
   // ---- Airport codes ----
   // Pins, links and data always use the FAA identifier. Only what is shown changes.
   // Each center has its own setting, which also applies to its airports in pins and search.
+  // Until someone uses the switch there, it follows the default from the Preferences page.
   const CODES_KEY = "artcc.codes.";
-  const codesFor = (center) => store.get(CODES_KEY + center) === "icao" ? "icao" : "faa";
+  const DEFAULT_CODES_KEY = "artcc.default-codes";
+  const codesFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
   const codeOf = (center, id, icao = window.CHARTS[center]?.[id]?.icao) =>
     codesFor(center) === "icao" && icao ? icao : id;
 
@@ -359,6 +362,14 @@
       showAirport(tab.dataset.airport);
     };
   });
+  function drawCenterMenu() {
+    const byName = store.get(ORDER_KEY) === "name";
+    const label = ([id, name]) => byName ? `${name} ${id}` : `${id} ${name}`;
+    const options = Object.entries(SITE.centers).map((center) => new Option(label(center), center[0]));
+    options.sort((a, b) => a.text < b.text ? -1 : 1);
+    $("center").replaceChildren(...options);
+    $("center").value = CENTER; // browsers may restore an old choice on Back
+  }
   $("center").onchange = (event) => { location.href = `${event.target.value}.html`; };
 
   function openFromLink() {
@@ -388,11 +399,14 @@
 
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
-  window.addEventListener("storage", (event) => { if (event.key === PIN_KEY || event.key === RECENT_KEY || event.key?.startsWith(CODES_KEY)) { drawCharts(); drawCodes(); } });
+  // Something stored may have changed: in another tab, or on the Preferences page before going Back.
+  const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); };
+  window.addEventListener("storage", (event) => { if (event.key !== "artcc.center") drawStored(); });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); }, 5 * 60 * 1000);
 
   store.set("artcc.center", CENTER);
-  $("center").value = CENTER; // browsers may restore an old choice on Back
+  drawCenterMenu();
   checkExpiry();
   openFromLink();
   drawCodes();
