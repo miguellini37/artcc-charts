@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
 from .checks import summarize
-from .config import CENTERS, CHART_BASE, CHART_TYPES, SITE_NAME
+from .config import CENTERS, CHART_BASE, CHART_TYPES, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
 from .parse import SiteData
 
 # This package's folder, which holds the templates and static files.
@@ -25,8 +26,14 @@ def _script(target: Path, statement: str, value) -> None:
 
 
 def write_site(data: SiteData, out: Path) -> None:
-    """Write every page, script and data file of the site into a new folder."""
+    """Write every page, script and data file of the site into a new folder.
+
+    With only one center, the site is named after it and has no center menu. The full
+    site also gets a folder for each of the SINGLE_CENTER_SITES.
+    """
     centers = {center: CENTERS[center] for center in data.centers}
+    single = next(iter(centers)) if len(centers) == 1 else None
+    extra_sites = SINGLE_CENTER_SITES if len(centers) == len(CENTERS) else []
     out.mkdir(parents=True)
     (out / "data").mkdir()
     for asset in (HERE / "static").iterdir():
@@ -47,7 +54,8 @@ def write_site(data: SiteData, out: Path) -> None:
 
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True,
                       trim_blocks=True, lstrip_blocks=True)
-    shared = {"site_name": SITE_NAME, "centers": centers, "cycle": data.cycle,
+    shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
+              "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
               "start": data.start, "end": data.end}
     for center, airports in data.centers.items():
         _script(out / "data" / f"{center}.js",
@@ -67,3 +75,6 @@ def write_site(data: SiteData, out: Path) -> None:
     for name in ("about.html", "preferences.html"):
         (out / name).write_text(env.get_template(name).render(**shared), encoding="utf-8")
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+    for center in extra_sites:
+        write_site(replace(data, centers={center: data.centers[center]}), out / center.lower())

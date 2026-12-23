@@ -55,6 +55,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .class-e { color: var(--text); }
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; font-size: 16px; }
 #center { margin: 0 8px 0 4px; }
+.center-name { margin: 0 12px 0 8px; color: var(--bright); }
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 14px; }
 #codes button { padding: 4px 7px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }

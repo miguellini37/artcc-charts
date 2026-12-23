@@ -3,6 +3,12 @@
 # The name shown on every page.
 SITE_NAME = "ARTCC Charts"
 
+# Where the full site is, for links to it from the single-center sites.
+SITE_URL = "https://mullaneywt.github.io/artcc-charts/"
+
+# Centers that also get a site of their own, in a folder of the full one, such as zdv/.
+SINGLE_CENTER_SITES = ["ZDV"]
+
 # The 21 ARTCCs, as the FAA lists them. Order is the order of the center menu.
 CENTERS = {
     "ZAB": "Albuquerque",
