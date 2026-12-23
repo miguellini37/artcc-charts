@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from .config import CHART_BASE, MAX_MISSING_CHARTS, UNMARKED_TYPES
 from .cycle import Cycle
-from .fetch import NotAtFAA, download
+from .fetch import Connection, NotAtFAA, download
 from .parse import SiteData
 
 FOLDER = "charts"
@@ -68,15 +69,22 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
     base = CHART_BASE.format(cycle=cycle.id)
     folder = cache / cycle.id / FOLDER  # kept if this run fails, so that the next one carries on
     missing = []
+    worker = threading.local()
+    connections = []
+
+    def connect() -> None:
+        """Give each worker its own connection, for all of its charts."""
+        worker.connection = Connection()
+        connections.append(worker.connection)
 
     def get(name: str) -> Path:
         """Download one chart, unless a run that failed already got it."""
         target = folder / name
         if not target.exists():
-            download(base + name, target, quiet=True, starts_with=b"%PDF")
+            download(base + name, target, quiet=True, starts_with=b"%PDF", connection=worker.connection)
         return target
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=4, initializer=connect) as pool:
         jobs = {pool.submit(get, name): name for name in to_get}
         try:
             for done, job in enumerate(as_completed(jobs), 1):
@@ -92,6 +100,8 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
         except BaseException:
             pool.shutdown(cancel_futures=True)
             raise
+    for connection in connections:
+        connection.close()
     return SavedCharts(files, sorted(keep & dated), sorted(missing))
 
 

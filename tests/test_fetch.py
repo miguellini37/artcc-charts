@@ -21,9 +21,18 @@ REVISED = "Wed, 04 Nov 2026 10:00:00 GMT"
 class Server(BaseHTTPRequestHandler):
     """A stand-in for the FAA's server that records its answers."""
 
+    def setup(self):
+        """Count connections, and keep them open if the test wants that."""
+        self.server.connections += 1
+        self.protocol_version = "HTTP/1.1" if self.server.stays_open else "HTTP/1.0"
+        super().setup()
+
     def do_GET(self):
         """Send the file, or 304 if the caller already has the latest one. Can cut the file short."""
         site = self.server
+        if self.path == "/missing":
+            self.send_error(404)
+            return
         if self.headers.get("If-Modified-Since") == site.changed:
             site.answers.append(304)
             self.send_response(304)
@@ -41,6 +50,8 @@ class Server(BaseHTTPRequestHandler):
         self.end_headers()
         cut = site.cuts.pop() if site.cuts else 0
         self.wfile.write(body[:len(body) - cut])
+        if cut or site.hangs_up:  # without the warning that a "Connection: close" header would give
+            self.close_connection = True
 
     def log_message(self, *args):
         """Keep the server's request log out of the test output."""
@@ -55,6 +66,7 @@ class DownloadTest(unittest.TestCase):
         self.site = ThreadingHTTPServer(("127.0.0.1", 0), Server)
         self.site.body, self.site.changed, self.site.zips = BODY, FIRST, True
         self.site.answers, self.site.cuts = [], []
+        self.site.connections, self.site.stays_open, self.site.hangs_up = 0, False, False
         threading.Thread(target=self.site.serve_forever, daemon=True).start()
         self.addCleanup(self.site.server_close)
         self.addCleanup(self.site.shutdown)
@@ -84,6 +96,40 @@ class DownloadTest(unittest.TestCase):
                 self.site.zips, self.site.cuts = zips, [20]
                 self.target.unlink(missing_ok=True)
                 self.assertEqual(self.get(), BODY)
+
+
+    def get_many(self, count: int, path="file") -> list[bytes]:
+        """Download new copies of the file one after another on one connection."""
+        self.site.stays_open, self.site.zips = True, False
+        connection = fetch.Connection()
+        self.addCleanup(connection.close)
+        url = f"http://127.0.0.1:{self.site.server_port}/{path}"
+        with mock.patch.object(fetch.time, "sleep") as self.sleep, \
+                mock.patch.dict("os.environ", {"no_proxy": "127.0.0.1"}):
+            return [fetch.download(url, self.target.with_name(str(n)), quiet=True, connection=connection).read_bytes()
+                    for n in range(count)]
+
+    def test_reuses_a_connection(self):
+        """Several files need only one connection."""
+        self.assertEqual(self.get_many(5), [BODY] * 5)
+        self.assertEqual(self.site.connections, 1)
+
+    def test_connects_again_when_the_server_hangs_up(self):
+        """A dropped connection is replaced at once, without counting as a failed try."""
+        self.site.hangs_up = True
+        self.assertEqual(self.get_many(3), [BODY] * 3)
+        self.assertEqual(self.site.connections, 3)
+        self.sleep.assert_not_called()
+
+    def test_reused_connection_survives_a_file_cut_short(self):
+        """The rest of a broken answer must not end up in the next file."""
+        self.site.cuts = [0, 20, 0]
+        self.assertEqual(self.get_many(3), [BODY] * 3)
+
+    def test_missing_file_on_a_reused_connection(self):
+        """A file the FAA does not have is told apart from a failure."""
+        with self.assertRaises(fetch.NotAtFAA):
+            self.get_many(1, "missing")
 
 
 if __name__ == "__main__":
