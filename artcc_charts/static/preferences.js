@@ -6,7 +6,7 @@
   const SETTINGS = {
     codes: { key: "artcc.default-codes", fallback: "faa" },
     order: { key: "artcc.center-order", fallback: "code" },
-    colors: { key: "artcc.colors", fallback: "blue" },
+    colors: { key: "artcc.colors", fallback: "dark" },
   };
   const $ = (id) => document.getElementById(id);
 

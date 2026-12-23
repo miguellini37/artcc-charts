@@ -3,7 +3,9 @@
 <script>
 // Runs before the page is drawn, so that it never flashes in the wrong colors.
 function applyColors() {
-  try { document.documentElement.dataset.colors = localStorage.getItem("artcc.colors") || "blue"; } catch (e) {}
+  var colors;
+  try { colors = localStorage.getItem("artcc.colors"); } catch (e) {}
+  document.documentElement.dataset.colors = colors || "dark";
 }
 applyColors();
 window.addEventListener("storage", applyColors);
