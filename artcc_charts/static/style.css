@@ -8,6 +8,7 @@
   --apd: #22c55e; --min: #f97316; --lah: #eab308; --hot: #ef4444;
   --star: #0ea5e9; --iap: #8b5cf6; --dp: #ec4899; --dau: #64748b;
   --chart: transparent; --chart-on: var(--hover); --chart-text: var(--text); --chart-pin: var(--page);
+  --chart-shadow: 3px 3px 5px #000000b3;
 }
 [data-colors="dark"] {
   --deep: #0a0a0a; --row: #171717; --page: #262626; --hover: #404040;
@@ -23,6 +24,7 @@
   --apd: #15803d; --min: #c2410c; --lah: #a16207; --hot: #dc2626;
   --star: #0284c7; --iap: #7c3aed; --dp: #db2777; --dau: #64748b;
   --chart: #cccccc; --chart-on: #b0b0b0; --chart-text: #0a0a0a; --chart-pin: var(--chart);
+  --chart-shadow: 3px 3px 5px #00000066;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -90,7 +92,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #filters button[aria-pressed="true"] { border-color: var(--line); color: var(--bright); background: var(--hover); }
 #charts { display: flex; flex-wrap: wrap; align-items: flex-start; }
 .hint { padding: 8px 12px; color: var(--muted); font-size: 14px; }
-.chart { position: relative; width: 128px; height: 48px; margin: 4px; border: 1px solid; background: var(--chart); font-size: 12px; line-height: 16px; }
+.chart { position: relative; width: 128px; height: 48px; margin: 4px; border: 1px solid; background: var(--chart); box-shadow: var(--chart-shadow); font-size: 12px; line-height: 16px; }
 .chart .open { display: block; width: 100%; height: 100%; padding: 4px; overflow: hidden; color: var(--chart-text); overflow-wrap: anywhere; }
 .chart:hover, .chart.active { background: var(--chart-on); }
 .chart.active .open { font-weight: 800; }
