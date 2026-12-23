@@ -24,14 +24,16 @@
     </div>
     <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
   </div>
-  <nav class="bar" aria-label="Airports">
+  <nav class="bar airports" aria-label="Airports">
+    <div class="main-airports">
 {% for a in main_airports %}
-    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
+      <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
+    </div>
 {% if echo_airports %}
     <div class="echo-end">
-      <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports" hidden></span>
       <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button>
+      <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports" hidden></span>
     </div>
 {% endif %}
   </nav>
