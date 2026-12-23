@@ -37,6 +37,23 @@ Pages. In the repository's settings, set Pages to publish from GitHub Actions.
 - `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
   browser code.
 
+## What visitors' browsers save
+
+The site saves these in `localStorage`. Changes must keep reading what earlier versions
+saved: add a new name instead of changing a format, or convert the old data.
+
+| Name | Holds |
+| --- | --- |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
+| `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
+| `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
+| `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
+| `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
+| `artcc.default-codes` | `faa` or `icao` |
+| `artcc.center-order` | `code` or `name` |
+| `artcc.colors` | `blue`, `dark` or `light` |
+| `artcc.center` | The last center opened |
+
 ## Test
 
     python -m unittest

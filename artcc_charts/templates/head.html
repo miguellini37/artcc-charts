@@ -8,6 +8,12 @@ function applyColors() {
   document.documentElement.dataset.colors = colors || "dark";
 }
 applyColors();
+try {
+  // The code switch began in Anchorage only, saved under this shorter name.
+  var oldCodes = localStorage.getItem("artcc.codes");
+  if (oldCodes && !localStorage.getItem("artcc.codes.ZAN")) localStorage.setItem("artcc.codes.ZAN", oldCodes);
+  localStorage.removeItem("artcc.codes");
+} catch (e) {}
 window.addEventListener("storage", applyColors);
 window.addEventListener("pageshow", applyColors);
 </script>
