@@ -363,7 +363,7 @@
   }
   document.querySelectorAll("[data-airport]").forEach((tab) => { tab.onclick = () => pickAirport(tab.dataset.airport); });
 
-  // Next to ECHO: this center's pinned ECHO airports, then the last ones opened. Both are in
+  // Before the ECHO button: this center's pinned ECHO airports, then the last ones opened. Both are in
   // the order of the full ECHO list, where codes that start with a number come last.
   // Recent ones are stored newest first. A pin is { airport, expires }, with no expiry if long-term.
   const ECHO_KEY = `artcc.echo.${CENTER}`;
@@ -416,7 +416,7 @@
       ...pins.map((pin) => tabOf(pin.airport, pin)).sort(asListed),
       ...recentEcho().filter((id) => !pins.some((p) => p.airport === id)).slice(0, ECHO_SHOWN).map((id) => tabOf(id)).sort(asListed),
     ];
-    box.replaceChildren("-", ...tabs);
+    box.replaceChildren(...tabs, "-");
     box.hidden = tabs.length === 0;
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
 

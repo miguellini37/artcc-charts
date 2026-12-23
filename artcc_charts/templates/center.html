@@ -29,8 +29,10 @@
     <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
-    <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button>
-    <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports" hidden></span>
+    <div class="echo-end">
+      <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports" hidden></span>
+      <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button>
+    </div>
 {% endif %}
   </nav>
   <div id="expired" role="alert" hidden></div>
