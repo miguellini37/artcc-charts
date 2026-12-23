@@ -259,10 +259,11 @@
       box.append(open, keep);
       return [box];
     });
-    if (recentNodes.length) nodes.push(make("span", "recent-label", "Recent"), ...recentNodes);
     if (pins.some((p) => p.expires)) nodes.push(clearButton());
     $("pins").replaceChildren(...nodes);
     $("pins").hidden = nodes.length === 0;
+    $("recent").replaceChildren(make("span", "recent-label", "Recent"), ...recentNodes);
+    $("recent").hidden = recentNodes.length === 0;
   }
 
   // ---- Search ----
