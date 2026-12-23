@@ -61,4 +61,6 @@ def write_site(data: SiteData, out: Path) -> None:
     summary = summarize(data)
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
     (out / "index.html").write_text(index, encoding="utf-8")
+    about = env.get_template("about.html").render(**shared)
+    (out / "about.html").write_text(about, encoding="utf-8")
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

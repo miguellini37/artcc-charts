@@ -59,7 +59,10 @@
     const codes = codesFor(CENTER);
     document.querySelectorAll("[data-codes]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.codes === codes)));
     document.querySelectorAll("[data-airport]").forEach((tab) => { tab.textContent = codeOf(CENTER, tab.dataset.airport); });
-    if (airportId) document.title = `${codeOf(CENTER, airportId)} · ${CENTER}`;
+    if (airportId) {
+      document.title = `${codeOf(CENTER, airportId)} · ${CENTER}`;
+      drawHeading();
+    }
     const shown = document.querySelector("#viewer .title span");
     if (shown && openChart) shown.textContent = chartTitle();
     drawPins();
@@ -88,12 +91,18 @@
       if (active) tab.setAttribute("aria-current", "true"); else tab.removeAttribute("aria-current");
       if (active && tab.closest("#echo")) toggleEcho(true);
     });
-    $("heading").hidden = false;
-    $("heading").textContent = airport.name;
+    drawHeading();
     drawFilters();
     drawCharts();
     $("list").scrollTop = 0;
     return true;
+  }
+
+  function drawHeading() {
+    const tab = document.querySelector(`[data-airport="${CSS.escape(airportId)}"]`);
+    const airspace = [...tab.classList].find((name) => name.startsWith("class-"));
+    $("heading").replaceChildren(make("span", airspace, codeOf(CENTER, airportId)), ` ${window.CHARTS[CENTER][airportId].name}`);
+    $("heading").hidden = false;
   }
 
   function drawFilters() {

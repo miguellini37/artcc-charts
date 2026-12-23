@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · {{ site_name }}</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home about">
+<main>
+<h1>About {{ site_name }}</h1>
+<p class="note">This page is a draft. Its text is temporary.</p>
+
+<h2>What this is</h2>
+<p>{{ site_name }} is a quick reference for FAA terminal charts, for controllers. Pick a center and an airport to see its diagrams, arrivals, approaches and departures. It covers {{ centers|length }} centers.</p>
+
+<h2>Charts</h2>
+<p>The charts are the FAA's own, opened from the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. It is now on cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
+<p>This is not an official FAA product. Before any real-world use, check charts against the FAA's current publications.</p>
+
+<h2>Your settings</h2>
+<p>Pins, recent charts and your code choice are saved only in your own browser.</p>
+
+<h2>Credits</h2>
+<p>This site was inspired by the <a href="https://charts.oakartcc.org/">Oakland ARTCC charts site</a>, which is built with the <a href="https://github.com/vzoa/charts-site-generator">charts site generator</a> created by Ken Greim. {{ site_name }} is a separate project. It is not affiliated with or endorsed by its author or Oakland ARTCC.</p>
+
+<h2>Contact</h2>
+<p>Contact details will be added here.</p>
+</main>
+{% include "footer.html" %}
+</body>
+</html>

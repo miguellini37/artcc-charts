@@ -44,12 +44,13 @@
 </header>
 <main>
   <section id="list" aria-label="Charts">
-    <div id="heading" hidden></div>
+    <h1 id="heading" hidden></h1>
     <div id="filters" hidden></div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>
   <section id="viewer" aria-label="Chart viewer"></section>
 </main>
+{% include "footer.html" %}
 <noscript><p class="hint">This site needs JavaScript.</p></noscript>
 <script src="data/site.js"></script>
 <script src="data/{{ center }}.js"></script>

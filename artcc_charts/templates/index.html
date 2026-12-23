@@ -15,6 +15,7 @@ try {
 </script>
 </head>
 <body class="home">
+<main>
 <h1>{{ site_name }}</h1>
 <p>Pick a center. Charts are FAA cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
 <ul>
@@ -22,5 +23,7 @@ try {
   <li><a href="{{ id }}.html"><b>{{ id }}</b> {{ name }} <small>{{ counts[id].airports }} airports</small></a></li>
 {% endfor %}
 </ul>
+</main>
+{% include "footer.html" %}
 </body>
 </html>
