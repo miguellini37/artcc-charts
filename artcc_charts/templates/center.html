@@ -12,7 +12,7 @@
 {% if single %}
     <strong class="center-name">{{ center }} {{ center_name }}</strong>
 {% endif %}
-    <select id="center" aria-label="Center"{% if single %} hidden{% endif %}>
+    <select id="center" aria-label="Center" autocomplete="off"{% if single %} hidden{% endif %}>
 {% for id, name in centers.items() %}
       <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
 {% endfor %}

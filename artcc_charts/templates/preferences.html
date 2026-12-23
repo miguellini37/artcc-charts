@@ -29,6 +29,13 @@
   <label><input type="radio" name="order" value="name"> By name, such as Denver ZDV</label>
 </fieldset>
 
+<fieldset{% if single %} hidden{% endif %}>
+  <legend>ARTCCs in the menu</legend>
+  <p class="note">Tick the ones you use, and the menu shows only those. The rest are under More at the end of the menu. With none ticked, it shows them all.</p>
+  <div id="menu-centers"></div>
+  <button class="action" id="menu-all" hidden>Untick all</button>
+</fieldset>
+
 <fieldset>
   <legend>Color scheme</legend>
   <label><input type="radio" name="colors" value="blue"> Blue</label>
