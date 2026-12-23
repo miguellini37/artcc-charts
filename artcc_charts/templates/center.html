@@ -15,14 +15,12 @@
       <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
 {% endfor %}
     </select>
-{% if code_switch %}
     <span id="codes" role="group" aria-label="Airport codes">
-      <button data-codes="faa" title="Show FAA identifiers, such as SIT">FAA</button>
-      <button data-codes="icao" title="Show ICAO codes, such as PASI">ICAO</button>
+      <button data-codes="faa" title="Show FAA identifiers, such as DEN">FAA</button>
+      <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
     </span>
-{% endif %}
 {% for a in main_airports %}
-    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
+    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.icao or a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
     <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">E</button>
@@ -36,7 +34,7 @@
   <div id="expired" role="alert" hidden></div>
   <div class="bar echo" id="echo" hidden>
 {% for a in echo_airports %}
-    <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
+    <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.icao or a.ident }}</button>
 {% endfor %}
   </div>
   <div class="bar pins" id="pins" aria-label="Pinned charts" hidden></div>
