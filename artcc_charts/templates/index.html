@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ site_name }}</title>
 {% include "head.html" %}
+{% if single %}
+<script>location.replace("{{ single }}.html");</script>
+{% else %}
 <script>
 // Reopen the last center used, unless the visitor asked for this list.
 try {
@@ -12,11 +15,12 @@ try {
   if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
 } catch (e) {}
 </script>
+{% endif %}
 </head>
 <body class="home">
 <main>
 <h1>{{ site_name }}</h1>
-<p>Pick a center. Charts are FAA cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
+<p>{% if not single %}Pick a center. {% endif %}Charts are FAA cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
 <ul>
 {% for id, name in centers.items() %}
   <li><a href="{{ id }}.html"><b>{{ id }}</b> {{ name }} <small>{{ counts[id].airports }} airports</small></a></li>

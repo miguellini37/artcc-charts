@@ -4,6 +4,13 @@ FAA terminal charts for every ARTCC, in the style of the ZDV charts site. A Pyth
 script downloads the FAA's data for each 28-day cycle and writes the whole site as
 HTML and JavaScript files. Any web host can serve them.
 
+| Site | Address | Updated when |
+| --- | --- | --- |
+| Full site, every ARTCC | <https://mullaneywt.github.io/artcc-charts/> | `main` changes, or a new FAA cycle starts |
+| ZDV only | <https://mullaneywt.github.io/artcc-charts/zdv/> | The same |
+| Dev copy of the full site | <https://mullaneywt.github.io/artcc-charts/dev/> | `dev` changes too |
+| Dev copy of the ZDV site | <https://mullaneywt.github.io/artcc-charts/dev/zdv/> | `dev` changes too |
+
 ## Build the site
 
     pip install -r requirements.txt
@@ -13,7 +20,7 @@ The site is written to `site/`. Open `site/index.html`, or upload the folder to 
 
 | Option | Use |
 | --- | --- |
-| `--centers ZOB,ZDV,ZAN` | Build only some centers |
+| `--centers ZDV` | Build only some centers, separated by commas. See below for one center |
 | `--cycle next` | Build the coming cycle early, with `--out` to keep it apart |
 | `--force` | Rebuild a cycle that is already built |
 | `--offline` | Save the charts too. See below |
@@ -35,6 +42,16 @@ marks as changed, about a tenth of them. The rest still show the dates of an ear
 margin, and the viewer says so. To download those again too, add `--every-chart`. After a
 gap of more than one cycle, it downloads everything.
 
+## Make a site for one center
+
+A single-center site has every feature of the full site, but no center menu, and its search
+finds only that center's airports. It is named after the center, such as "ZDV Charts".
+
+- **Next to the full site:** add the center to `SINGLE_CENTER_SITES` in
+  `artcc_charts/config.py`. It is then built and published with the full site, in a folder
+  such as `zdv/`, from the same FAA data. ZDV is there already.
+- **On its own**, to put on another host: `python -m artcc_charts --centers ZDV --out zdv-site`
+
 ## Keep it current
 
 Run the same command once a day, soon after 0901Z, when new cycles take effect. It does
@@ -49,10 +66,10 @@ Pages. In the repository's settings, set Pages to publish from GitHub Actions.
 
 ## Branches
 
-- `main` is the live site: <https://mullaneywt.github.io/artcc-charts/>
-- `dev` is where changes go first: <https://mullaneywt.github.io/artcc-charts/dev/>
+- `main` is the live full site and the live ZDV site.
+- `dev` is where changes go first. It has its own copy of both.
 
-Pushing to either one updates its copy in a few minutes. Every publish is done by the
+Pushing to either one updates its sites in a few minutes. Every publish is done by the
 workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder. If `dev`
 does not build, the live site still updates. The dev copy is marked at the bottom of each
 page, and saves its pins and preferences apart from the live site's.
@@ -77,13 +94,15 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 ## Change what it shows
 
 - `overrides.csv` moves an airport to a different center.
-- `artcc_charts/config.py` lists the centers, chart types and check limits.
+- `artcc_charts/config.py` lists the centers, single-center sites, chart types and check limits.
 - `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
   browser code.
 
 ## What visitors' browsers save
 
-The site saves these in `localStorage`. On the dev copy they start with `artcc-dev.` instead. Changes must keep reading what earlier versions
+The site saves these in `localStorage`. Each site keeps its own:
+the names start with `artcc-zdv.` on the ZDV site, and with `artcc-dev.` or `artcc-dev-zdv.`
+on the dev copies. Changes must keep reading what earlier versions
 saved: add a new name instead of changing a format, or convert the old data.
 
 | Name | Holds |

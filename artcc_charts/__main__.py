@@ -107,7 +107,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="where to write the site (default: site, or offline with --offline)")
     parser.add_argument("--cache", type=Path, default=ROOT / "cache", help="where to keep FAA files")
     parser.add_argument("--force", action="store_true", help="rebuild even if up to date")
-    parser.add_argument("--centers", type=lambda text: text.upper().split(","), help="build only these, for example ZOB,ZDV,ZAN (default: all, or ZDV with --offline)")
+    parser.add_argument("--centers", type=lambda text: text.upper().split(","), help="build only these, for example ZDV or ZDV,ZLC (default: all, or ZDV with --offline)")
     parser.add_argument("--offline", action="store_true",
                         help="also save the charts, to use without a network. One center is 120 to 290 MB")
     parser.add_argument("--every-chart", action="store_true",

@@ -1,5 +1,5 @@
 <footer>
-  <a href="index.html#all">{{ site_name }}</a>
+  <a href="index.html{% if not single %}#all{% endif %}">{{ site_name }}</a>
   <a href="preferences.html">Preferences</a>
   <a href="about.html">About</a>
 </footer>

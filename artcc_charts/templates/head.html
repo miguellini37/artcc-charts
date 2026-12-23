@@ -1,12 +1,11 @@
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script>
-// The dev copy, under /dev/, shares its web address with the live site, so it saves under other names.
-var SAVED = "artcc.";
-if (/\/dev\/[^\/]*$/.test(location.pathname)) {
-  SAVED = "artcc-dev.";
-  document.documentElement.classList.add("dev");
-}
+// Every copy of the site shares one web address, so each saves under its own names:
+// artcc. for the full site, artcc-zdv. for a single center, artcc-dev. for the dev copy.
+var isDev = location.pathname.includes("/dev/");
+var SAVED = "artcc" + (isDev ? "-dev" : "") + "{% if single %}-{{ single|lower }}{% endif %}.";
+if (isDev) document.documentElement.classList.add("dev");
 // Runs before the page is drawn, so that it never flashes in the wrong colors.
 function applyColors() {
   var colors;

@@ -9,7 +9,10 @@
 <body data-center="{{ center }}">
 <header>
   <div class="bar menu">
-    <select id="center" aria-label="Center">
+{% if single %}
+    <strong class="center-name">{{ center }} {{ center_name }}</strong>
+{% endif %}
+    <select id="center" aria-label="Center"{% if single %} hidden{% endif %}>
 {% for id, name in centers.items() %}
       <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
 {% endfor %}
@@ -19,7 +22,7 @@
       <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
     </span>
     <div class="search">
-      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport in any center" autocomplete="off" spellcheck="false">
+      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport{% if not single %} in any center{% endif %}" autocomplete="off" spellcheck="false">
       <div id="results" hidden></div>
     </div>
     <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
