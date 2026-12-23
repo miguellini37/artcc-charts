@@ -51,7 +51,7 @@
   // Pins, links and data always use the FAA identifier. Only what is shown changes.
   // Each center has its own setting, which also applies to its airports in pins and search.
   const CODES_KEY = "artcc.codes.";
-  const codesFor = (center) => store.get(CODES_KEY + center) === "faa" ? "faa" : "icao";
+  const codesFor = (center) => store.get(CODES_KEY + center) === "icao" ? "icao" : "faa";
   const codeOf = (center, id, icao = window.CHARTS[center]?.[id]?.icao) =>
     codesFor(center) === "icao" && icao ? icao : id;
 

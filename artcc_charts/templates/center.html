@@ -20,7 +20,7 @@
       <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
     </span>
 {% for a in main_airports %}
-    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.icao or a.ident }}</button>
+    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
     <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">E</button>
@@ -34,7 +34,7 @@
   <div id="expired" role="alert" hidden></div>
   <div class="bar echo" id="echo" hidden>
 {% for a in echo_airports %}
-    <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.icao or a.ident }}</button>
+    <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
   </div>
   <div class="bar pins" id="pins" aria-label="Pinned charts" hidden></div>
