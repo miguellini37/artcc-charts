@@ -5,7 +5,7 @@
   const PIN_KEY = "artcc.pins";
   const RECENT_KEY = "artcc.recent";
   const RECENT_SHOWN = 8;
-  const RECENT_KEPT = 30; // spares, to fill the gap when a recent chart gets pinned
+  const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
   const phone = matchMedia("(max-width: 760px)");
 
@@ -182,11 +182,13 @@
   const shortPin = (center, airport, type, name) => ({ center, airport, type, name, expires: Date.now() + SHORT_PIN_MS });
 
   // ---- Recent charts ----
-  // The last charts opened, except pinned ones: { center, airport, type, name, opened, added }.
+  // The last charts opened in this center, except pinned ones: { center, airport, type, name, opened, added }.
+  // Each center keeps its own, with no time limit.
   // "opened" decides which are shown. "added" keeps each one in place while it is shown,
   // so that going back and forth between two charts does not shuffle the row.
   function shownRecents(pins) {
     return readList(RECENT_KEY)
+      .filter((r) => r.center === CENTER && findChart(window.CHARTS[CENTER][r.airport], r.type, r.name)) // skip withdrawn charts
       .filter((r) => !pins.some((p) => pinMatches(p, r.center, r.airport, r.type, r.name)))
       .sort((a, b) => b.opened - a.opened).slice(0, RECENT_SHOWN)
       .sort((a, b) => b.added - a.added);
@@ -195,8 +197,13 @@
     const now = Date.now();
     const same = (r) => pinMatches(r, center, airport, type, name);
     const added = shownRecents(readPins()).find(same)?.added ?? now;
-    const others = readList(RECENT_KEY).filter((r) => !same(r)).sort((a, b) => b.opened - a.opened);
-    store.set(RECENT_KEY, JSON.stringify([{ center, airport, type, name, opened: now, added }, ...others].slice(0, RECENT_KEPT)));
+    const recents = readList(RECENT_KEY);
+    const others = recents.filter((r) => r.center === center && !same(r)).sort((a, b) => b.opened - a.opened);
+    store.set(RECENT_KEY, JSON.stringify([
+      { center, airport, type, name, opened: now, added },
+      ...others.slice(0, RECENT_KEPT - 1),
+      ...recents.filter((r) => r.center !== center),
+    ]));
   }
 
   // Each click moves a chart on: not pinned, short-term, long-term, not pinned.
@@ -240,7 +247,7 @@
     const draw = ++pinDraw;
     const pins = readPins();
     const recents = shownRecents(pins);
-    const centers = [...new Set([...pins, ...recents].map((p) => p.center))];
+    const centers = [...new Set(pins.map((p) => p.center))];
     const failed = new Set();
     await Promise.all(centers.map((c) => chartsOf(c).catch(() => failed.add(c))));
     if (draw !== pinDraw) return; // a newer redraw has started
@@ -272,10 +279,8 @@
       box.append(open, remove);
       return box;
     });
-    const recentNodes = recents.flatMap((recent) => {
-      const { center, airport, type, name } = recent;
-      const chart = failed.has(center) ? undefined : findChart(window.CHARTS[center][airport], type, name);
-      if (!chart) return []; // gone since it was opened, and nobody asked to keep it
+    const recentNodes = recents.map(({ center, airport, type, name }) => {
+      const chart = findChart(window.CHARTS[center][airport], type, name);
       const box = make("span", `pin recent t-${type}`);
       if (sameChart(openChart, center, airport, chart)) box.classList.add("active");
       const open = make("button");
@@ -288,7 +293,7 @@
       keep.innerHTML = PIN_ICON;
       keep.onclick = () => writePins([...readPins(), shortPin(center, airport, type, chart[1])]);
       box.append(open, keep);
-      return [box];
+      return box;
     });
     if (pins.some((p) => p.expires)) nodes.push(clearButton());
     $("pins").replaceChildren(...nodes);
