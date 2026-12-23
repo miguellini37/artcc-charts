@@ -1,4 +1,5 @@
-/* Color schemes, chosen on the Preferences page. Blue is the default. */
+/* Color schemes, chosen on the Preferences page. head.html sets the default, Dark.
+   These are the Blue values. The other schemes replace only what differs. */
 :root {
   color-scheme: dark;
   --deep: #030712; --row: #111827; --page: #1f2937; --hover: #374151;
