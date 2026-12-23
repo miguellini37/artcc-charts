@@ -9,6 +9,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from .checks import summarize
+from . import offline
 from .config import CENTERS, CHART_BASE, CHART_TYPES, SITE_NAME
 from .parse import SiteData
 
@@ -22,20 +23,23 @@ def _script(target: Path, statement: str, value) -> None:
     target.write_text(f"{statement}{text};\n", encoding="utf-8")
 
 
-def write_site(data: SiteData, out: Path) -> None:
+def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> None:
     centers = {center: CENTERS[center] for center in data.centers}
     out.mkdir(parents=True)
     (out / "data").mkdir()
     for asset in (HERE / "static").iterdir():
         shutil.copy(asset, out / asset.name)
 
+    base = CHART_BASE.format(cycle=data.cycle)
+    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.carried} if saved else {}
     _script(out / "data" / "site.js", "window.SITE=", {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
-        "base": CHART_BASE.format(cycle=data.cycle),
+        "base": base,
         "types": {code: label for code, label, _ in CHART_TYPES},
         "centers": centers,
+        **local,
     })
     _script(out / "data" / "airports.js", "window.AIRPORTS=", [
         [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace]
@@ -45,7 +49,7 @@ def write_site(data: SiteData, out: Path) -> None:
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True,
                       trim_blocks=True, lstrip_blocks=True)
     shared = {"site_name": SITE_NAME, "centers": centers, "cycle": data.cycle,
-              "start": data.start, "end": data.end}
+              "start": data.start, "end": data.end, "offline": bool(saved)}
     for center, airports in data.centers.items():
         _script(out / "data" / f"{center}.js",
                 f"(window.CHARTS=window.CHARTS||{{}}).{center}=", {
@@ -59,6 +63,8 @@ def write_site(data: SiteData, out: Path) -> None:
         (out / f"{center}.html").write_text(page, encoding="utf-8")
 
     summary = summarize(data)
+    if saved:
+        summary["offline"] = saved.summary
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
     (out / "index.html").write_text(index, encoding="utf-8")
     for name in ("about.html", "preferences.html"):

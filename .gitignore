@@ -3,3 +3,6 @@ site/
 site.new/
 site.old/
 __pycache__/
+offline/
+offline.new/
+offline.old/

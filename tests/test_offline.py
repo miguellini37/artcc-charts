@@ -1,0 +1,133 @@
+"""Offline copies, with made-up charts in place of the FAA's server."""
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from artcc_charts import __main__ as cli
+from artcc_charts import checks, offline
+from artcc_charts.cycle import Cycle, parse_faa_date
+from artcc_charts.fetch import NotAtFAA
+from tests import sample
+
+FIRST = Cycle(parse_faa_date("0901Z  11/26/26"))
+ZDV = {"09077PLAINS.PDF", "09077AALLE.PDF", "09077AALLE_C.PDF", "09077IL7.PDF", "SW1TO.PDF",
+       "09077AD.PDF", "09077XYZ.PDF", "DBRRY.PDF", "R29.PDF", "R14.PDF"}
+
+
+class OfflineTest(unittest.TestCase):
+    """Runs the whole command and looks at the folder it leaves."""
+
+    def setUp(self):
+        """Start with an empty folder and a server that has every chart."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.out = self.folder / "offline"
+        self.absent, self.down = set(), set()
+
+    def index(self, cycle: Cycle, marked=()):
+        """Write the FAA index for a cycle, with some charts marked as changed."""
+        def edit(text):
+            """Set the cycle's dates and the marks."""
+            text = text.replace("11/26/26", "START").replace("12/24/26", f"{cycle.end:%m/%d/%y}")
+            text = text.replace("START", f"{cycle.start:%m/%d/%y}")
+            for name in marked:
+                text = text.replace(f"<useraction></useraction><pdf_name>{name}",
+                                    f"<useraction>C</useraction><pdf_name>{name}")
+            return text
+        return sample.write(self.folder / "index" / cycle.id, cycle=cycle.id, index_edit=edit)
+
+    def run_command(self, cycle: Cycle, *extra, marked=(), centers="ZDV"):
+        """Return the exit code and the charts that were downloaded."""
+        got = set()
+
+        def download(url, target, **_):
+            """Stand in for the FAA's server."""
+            if target.name in self.absent:
+                raise NotAtFAA(url)
+            if target.name in self.down:
+                raise RuntimeError(url)
+            got.add(target.name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(url)
+
+        argv = ["x", "--offline", "--out", str(self.out), "--cache", str(self.folder / "cache"),
+                "--centers", centers, *extra]
+        (self.folder / "cache").mkdir(exist_ok=True)
+        with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=cycle), \
+                mock.patch.object(cli, "fetch_cycle", return_value=self.index(cycle, marked)), \
+                mock.patch.object(offline, "download", download), \
+                mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return cli.main(), got
+
+    def saved(self):
+        """The cycle each saved chart came from."""
+        return {p.name: p.read_text().split("/")[-2] for p in (self.out / "charts").iterdir()}
+
+    def record(self):
+        """What the last run recorded about the charts."""
+        return json.loads((self.out / "build.json").read_text())["offline"]
+
+    def test_saves_charts_and_points_the_site_at_them(self):
+        """The first run downloads everything, and a repeat does nothing."""
+        self.assertEqual(self.run_command(FIRST), (0, ZDV))
+        self.assertEqual(self.saved(), dict.fromkeys(ZDV, "2612"))
+        self.assertIn('"base":"charts/"', (self.out / "data" / "site.js").read_text())
+        self.assertEqual(self.run_command(FIRST), (0, set()))
+
+    def test_next_cycle_downloads_only_changes(self):
+        """Marked charts and shared PDFs are downloaded. The rest are kept and recorded."""
+        self.run_command(FIRST)
+        self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"]), (0, {"R14.PDF", "SW1TO.PDF"}))
+        self.assertEqual(self.saved()["R14.PDF"], "2613")
+        self.assertEqual(self.saved()["R29.PDF"], "2612")
+        self.assertEqual(set(self.record()["carried"]), ZDV - {"R14.PDF", "SW1TO.PDF"})
+        self.assertEqual(self.run_command(FIRST.next), (0, set()))
+        # Asking for every chart then gets just the ones with old dates.
+        self.assertEqual(self.run_command(FIRST.next, "--every-chart"), (0, ZDV - {"R14.PDF", "SW1TO.PDF"}))
+        self.assertEqual(self.record()["carried"], [])
+
+    def test_skipped_cycle_downloads_everything(self):
+        """The FAA's marks only cover one cycle."""
+        self.run_command(FIRST)
+        self.assertEqual(self.run_command(FIRST.next.next), (0, ZDV))
+
+    def test_adding_a_center_keeps_the_charts_already_here(self):
+        """Only the new center's charts are downloaded."""
+        self.run_command(FIRST)
+        self.assertEqual(self.run_command(FIRST, centers="ZDV,ZOB"), (0, {"CLEAD.PDF"}))
+
+    def test_failure_keeps_the_old_copy_and_carries_on_later(self):
+        """A failed update changes nothing, and the next run does not start over."""
+        self.run_command(FIRST)
+        self.down = {"SW1TO.PDF"}  # last in order, so R14 is already saved
+        self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"])[0], 1)
+        self.assertEqual(set(self.saved().values()), {"2612"})
+        self.down = set()
+        self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"]), (0, {"SW1TO.PDF"}))
+
+    def test_chart_missing_at_faa_is_left_out_and_tried_again(self):
+        """An outdated version must not stand in for a missing chart."""
+        self.run_command(FIRST)
+        self.absent = {"R14.PDF"}
+        self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"])[0], 0)
+        self.assertNotIn("R14.PDF", self.saved())
+        self.assertEqual(self.record()["missing"], ["R14.PDF"])
+        self.absent = set()
+        self.assertEqual(self.run_command(FIRST.next, marked=["R14.PDF"]), (0, {"R14.PDF"}))
+
+    def test_needs_centers(self):
+        """All 21 centers would be several gigabytes, so the choice must be made."""
+        with mock.patch("sys.argv", ["x", "--offline"]), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            cli.main()
+
+
+if __name__ == "__main__":
+    unittest.main()

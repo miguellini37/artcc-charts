@@ -16,7 +16,23 @@ The site is written to `site/`. Open `site/index.html`, or upload the folder to 
 | `--centers ZOB,ZDV,ZAN` | Build only some centers |
 | `--cycle next` | Build the coming cycle early, with `--out` to keep it apart |
 | `--force` | Rebuild a cycle that is already built |
+| `--offline` | Save the charts too. See below |
 | `--out FOLDER` | Write the site somewhere else |
+
+## Save an offline copy
+
+This is optional, and does not affect the website. It saves the site and the chart PDFs of
+the centers you choose, to use without a network:
+
+    python -m artcc_charts --offline --centers ZDV
+
+Open `offline/index.html` when it is done. One center is 120 to 290 MB. If the download
+stops partway, run it again to carry on.
+
+Run the same command after each new cycle. It then downloads only the charts that the FAA
+marks as changed, about a tenth of them. The rest still show the dates of an earlier cycle in the
+margin, and the viewer says so. To download those again too, add `--every-chart`. After a
+gap of more than one cycle, it downloads everything.
 
 ## Keep it current
 

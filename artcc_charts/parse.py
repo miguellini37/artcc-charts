@@ -45,6 +45,7 @@ class ChartIndex:
     end: datetime
     airports: dict[str, Airport]
     unknown_types: Counter
+    changed: set[str]  # PDFs the FAA marks as added or changed since the cycle before
 
 
 @dataclass
@@ -56,6 +57,7 @@ class SiteData:
     excluded: list[tuple[str, str]]
     unplaced: list[tuple[str, str]]
     unknown_types: Counter
+    changed: set[str]
 
 
 def read_index(path: Path) -> ChartIndex:
@@ -91,6 +93,9 @@ def read_index(path: Path) -> ChartIndex:
         end=parse_faa_date(header["to_edate"]),
         airports={ident: a for ident, a in airports.items() if a.charts},
         unknown_types=unknown,
+        # From every record: airports share some PDFs, and only one of them may be marked.
+        changed={(record.findtext("pdf_name") or "").strip() for record in root.iter("record")
+                 if (record.findtext("useraction") or "").strip()},
     )
 
 
@@ -181,4 +186,4 @@ def combine(index: ChartIndex, responsible: dict[str, str], towered: set[str],
         # Identifiers made of letters first, as on the ZDV site.
         airports.sort(key=lambda a: (a.airspace, a.ident[0].isdigit(), a.ident))
     return SiteData(index.cycle, index.start, index.end, centers,
-                    sorted(excluded), sorted(unplaced), index.unknown_types)
+                    sorted(excluded), sorted(unplaced), index.unknown_types, index.changed)

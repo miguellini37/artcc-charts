@@ -152,8 +152,11 @@
   function drawViewer(url) {
     const title = make("div", "title");
     title.append(make("span", "", chartTitle()));
+    if (SITE.carried?.includes(openChart.chart[2])) {
+      title.append(make("small", "", `Not changed for cycle ${SITE.cycle}. The dates printed on it are older.`));
+    }
     const link = make("a", "", "Open at FAA");
-    link.href = url;
+    link.href = SITE.faa ? SITE.faa + encodeURIComponent(openChart.chart[2]) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
     title.append(link);

@@ -18,6 +18,10 @@ HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
 
 
+class NotAtFAA(RuntimeError):
+    """The FAA has no file at this address."""
+
+
 def _open(url: str, method: str = "GET", **headers: str):
     request = urllib.request.Request(url, headers={**HEADERS, **headers}, method=method)
     return urllib.request.urlopen(request, timeout=120)
@@ -37,7 +41,7 @@ def _save(response, partial: Path) -> None:
         os.utime(partial, (moment, moment))
 
 
-def download(url: str, target: Path) -> Path:
+def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b"") -> Path:
     """Download a file, unless the copy already here is still the FAA's latest."""
     headers = {"Accept-Encoding": "gzip"}  # the chart index is 16 MB, or 0.6 MB zipped
     if target.exists():
@@ -48,15 +52,21 @@ def download(url: str, target: Path) -> Path:
         try:
             with _open(url, **headers) as response:
                 _save(response, partial)
+            with open(partial, "rb") as file:
+                if file.read(len(starts_with)) != starts_with:
+                    raise OSError("not the expected kind of file")
             partial.replace(target)
-            print(f"Downloaded {url}")
+            if not quiet:
+                print(f"Downloaded {url}")
             return target
         except (OSError, EOFError) as error:
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
                 print(f"No change to {url}")
                 return target
-            if code in (403, 404) or attempt == ATTEMPTS:
+            if code in (403, 404):
+                raise NotAtFAA(f"could not download {url}: {error}") from error
+            if attempt == ATTEMPTS:
                 raise RuntimeError(f"could not download {url}: {error}") from error
             time.sleep(5 * attempt)
     raise AssertionError("unreachable")

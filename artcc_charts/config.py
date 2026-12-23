@@ -66,3 +66,8 @@ NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zi
 MIN_CHARTS_PER_CENTER = 100
 MAX_UNPLACED_AIRPORTS = 10
 MAX_CENTER_SHRINK = 0.25
+MAX_MISSING_CHARTS = 10  # for an offline copy
+
+# An offline copy downloads these every cycle. They cover many airports in one PDF, and
+# the FAA has changed some without marking them (hot spots and LAHSO in cycle 2613).
+UNMARKED_TYPES = {"min", "hot", "lah"}

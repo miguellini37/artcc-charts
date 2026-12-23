@@ -16,7 +16,7 @@
 <p>Pick a center and an airport to see its diagrams, arrivals, approaches and departures. The site covers {{ centers|length }} centers.</p>
 
 <h2>Charts</h2>
-<p>The charts are the FAA's own, opened from the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. It is now on cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
+<p>The charts are the FAA's own, {{ 'saved in this offline copy from' if offline else 'opened from' }} the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. It is now on cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
 <p>This site is for flight simulation. It is not an official FAA product, and is not for real-world flying or air traffic control.</p>
 
 <h2>Your settings</h2>
