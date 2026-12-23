@@ -405,11 +405,7 @@
       const tab = make("button", "tab class-e", codeOf(CENTER, id));
       tab.dataset.airport = id;
       tab.title = window.CHARTS[CENTER][id].name;
-      if (pin) {
-        tab.classList.add("pinned", pin.expires ? "short" : "long");
-        tab.title += pin.expires ? `. Pinned, ${hoursLeft(pin)}h left` : ". Pinned until removed";
-        tab.insertAdjacentHTML("beforeend", PIN_ICON);
-      }
+      if (pin) tab.title += pin.expires ? `. Pinned, ${hoursLeft(pin)}h left` : ". Pinned until removed";
       if (id === airportId) { tab.classList.add("active"); tab.setAttribute("aria-current", "true"); }
       tab.onclick = () => pickAirport(id);
       return tab;

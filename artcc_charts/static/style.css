@@ -42,8 +42,6 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--deep); padding: 4px; }
 .menu { border-bottom: 1px solid var(--page); padding-block: 6px; }
 .echo { background: var(--row); max-height: 30vh; overflow-y: auto; }
-#echo-recent svg { width: 12px; height: 12px; margin-left: 4px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-#echo-recent .long svg { fill: currentColor; }
 #echo-recent { display: flex; flex-wrap: wrap; align-items: baseline; color: var(--muted); }
 .tab { padding: 4px; margin: 0 4px; border-bottom: 4px solid transparent; line-height: 1.25; }
 .tab:hover, .tab.active { background: var(--page); }
