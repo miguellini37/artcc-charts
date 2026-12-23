@@ -28,6 +28,9 @@ CENTERS = {
     "ZTL": "Atlanta",
 }
 
+# Used wherever one center is needed and none is chosen.
+DEFAULT_CENTER = "ZDV"
+
 # Facilities the FAA lists apart from the ARTCCs. Their airports are left out.
 # To include one, move it into CENTERS.
 EXCLUDED_FACILITIES = {

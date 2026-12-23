@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import offline
 from .checks import broken_samples, problems
-from .config import CENTERS
+from .config import CENTERS, DEFAULT_CENTER
 from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (combine, read_airports, read_airspace_classes, read_index, read_overrides)
@@ -107,17 +107,15 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="where to write the site (default: site, or offline with --offline)")
     parser.add_argument("--cache", type=Path, default=ROOT / "cache", help="where to keep FAA files")
     parser.add_argument("--force", action="store_true", help="rebuild even if up to date")
-    parser.add_argument("--centers", type=lambda text: text.upper().split(","), help="build only these, for example ZOB,ZDV,ZAN (default: all)")
+    parser.add_argument("--centers", type=lambda text: text.upper().split(","), help="build only these, for example ZOB,ZDV,ZAN (default: all, or ZDV with --offline)")
     parser.add_argument("--offline", action="store_true",
-                        help="also save the charts of the chosen --centers, to use without a network")
+                        help="also save the charts, to use without a network. One center is 120 to 290 MB")
     parser.add_argument("--every-chart", action="store_true",
                         help="with --offline, download unchanged charts too, for the new dates on them")
     args = parser.parse_args()
-    if args.offline and not args.centers:
-        parser.error("--offline needs --centers, such as --centers ZDV. One center is 120 to 290 MB.")
     if args.every_chart and not args.offline:
         parser.error("--every-chart only works with --offline")
-    args.centers = args.centers or list(CENTERS)
+    args.centers = args.centers or ([DEFAULT_CENTER] if args.offline else list(CENTERS))
     args.out = args.out or ROOT / ("offline" if args.offline else "site")
     unknown = set(args.centers) - set(CENTERS)
     if unknown:

@@ -57,7 +57,7 @@ class OfflineTest(unittest.TestCase):
             target.write_text(url)
 
         argv = ["x", "--offline", "--out", str(self.out), "--cache", str(self.folder / "cache"),
-                "--centers", centers, *extra]
+                *(["--centers", centers] if centers else []), *extra]
         (self.folder / "cache").mkdir(exist_ok=True)
         with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=cycle), \
                 mock.patch.object(cli, "fetch_cycle", return_value=self.index(cycle, marked)), \
@@ -135,11 +135,9 @@ class OfflineTest(unittest.TestCase):
                 mine.unlink()
                 mine.parent.rmdir()
 
-    def test_needs_centers(self):
-        """All 21 centers would be several gigabytes, so the choice must be made."""
-        with mock.patch("sys.argv", ["x", "--offline"]), contextlib.redirect_stderr(io.StringIO()), \
-                self.assertRaises(SystemExit):
-            cli.main()
+    def test_saves_denver_unless_told_otherwise(self):
+        """All 21 centers would be several gigabytes, so the default is one."""
+        self.assertEqual(self.run_command(FIRST, centers=None), (0, ZDV))
 
 
 if __name__ == "__main__":
