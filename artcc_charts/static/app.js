@@ -4,8 +4,8 @@
   const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
   const PIN_KEY = "artcc.pins";
   const RECENT_KEY = "artcc.recent";
-  const RECENT_SHOWN = 4;
-  const RECENT_KEPT = 20; // spares, to fill the gap when a recent chart gets pinned
+  const RECENT_SHOWN = 8;
+  const RECENT_KEPT = 30; // spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
   const phone = matchMedia("(max-width: 760px)");
 
