@@ -16,7 +16,7 @@ The site is written to `site/`. Open `site/index.html`, or upload the folder to 
 | `--centers ZOB,ZDV,ZAN` | Build only some centers |
 | `--cycle next` | Build the coming cycle early, with `--out` to keep it apart |
 | `--force` | Rebuild a cycle that is already built |
-| `--out FOLDER` | Write the site somewhere else |
+| `--out FOLDER` | Write the site somewhere else. The folder must be new, empty, or a site built earlier |
 
 ## Keep it current
 
@@ -41,4 +41,4 @@ Pages. In the repository's settings, set Pages to publish from GitHub Actions.
 
     python -m unittest
 
-The tests use made-up data and need no network.
+The tests use made-up data and need no network. GitHub also runs them on every pull request.

@@ -36,6 +36,9 @@
     return window.CHARTS[center];
   };
 
+  // Only airports in the data, not names that every object has, such as "constructor".
+  const airportIn = (center, id) => Object.hasOwn(window.CHARTS[center] ?? {}, id) ? window.CHARTS[center][id] : undefined;
+
   // ---- Chart identity ----
   // Departures and arrivals carry a revision number in their name (AALLE FOUR).
   // Leaving it out lets links and pins follow a chart into the next revision.
@@ -55,7 +58,7 @@
   const CODES_KEY = "artcc.codes.";
   const DEFAULT_CODES_KEY = "artcc.default-codes";
   const codesFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
-  const codeOf = (center, id, icao = window.CHARTS[center]?.[id]?.icao) =>
+  const codeOf = (center, id, icao = airportIn(center, id)?.icao) =>
     codesFor(center) === "icao" && icao ? icao : id;
 
   function drawCodes() {
@@ -83,7 +86,7 @@
     a && a.center === center && a.airport === airport && a.chart[0] === chart[0] && a.chart[1] === chart[1];
 
   function showAirport(id) {
-    const airport = window.CHARTS[CENTER][id];
+    const airport = airportIn(CENTER, id);
     if (!airport) return false;
     if (id !== airportId) filter = "all";
     airportId = id;
@@ -170,7 +173,9 @@
   function readList(key) {
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
-    return Array.isArray(list) ? list.filter((p) => p && SITE.centers[p.center]) : [];
+    // Skip damaged entries, so that one cannot stop the page.
+    return Array.isArray(list) ? list.filter((p) => p && Object.hasOwn(SITE.centers, p.center)
+      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string") : [];
   }
   const readPins = () => readList(PIN_KEY).filter((p) => !p.expires || p.expires > Date.now());
   const pinMatches = (p, center, airport, type, name) =>
@@ -191,7 +196,7 @@
   // so that going back and forth between two charts does not shuffle the row.
   function shownRecents(pins) {
     return readList(RECENT_KEY)
-      .filter((r) => r.center === CENTER && findChart(window.CHARTS[CENTER][r.airport], r.type, r.name)) // skip withdrawn charts
+      .filter((r) => r.center === CENTER && findChart(airportIn(CENTER, r.airport), r.type, r.name)) // skip withdrawn charts
       .filter((r) => !pins.some((p) => pinMatches(p, r.center, r.airport, r.type, r.name)))
       .sort((a, b) => b.opened - a.opened).slice(0, RECENT_SHOWN)
       .sort((a, b) => b.added - a.added);
@@ -256,7 +261,7 @@
     if (draw !== pinDraw) return; // a newer redraw has started
 
     const nodes = pins.map((pin) => {
-      const chart = failed.has(pin.center) ? undefined : findChart(window.CHARTS[pin.center][pin.airport], pin.type, pin.name);
+      const chart = failed.has(pin.center) ? undefined : findChart(airportIn(pin.center, pin.airport), pin.type, pin.name);
       const box = make("span", `pin t-${pin.type} ${pin.expires ? "short" : "long"}`);
       const open = make("button");
       open.append(make("b", "", codeOf(pin.center, pin.airport)), ` ${chart ? chart[1] : pin.name}`);
@@ -283,7 +288,7 @@
       return box;
     });
     const recentNodes = recents.map(({ center, airport, type, name }) => {
-      const chart = findChart(window.CHARTS[center][airport], type, name);
+      const chart = findChart(airportIn(center, airport), type, name);
       const box = make("span", `pin recent t-${type}`);
       if (sameChart(openChart, center, airport, chart)) box.classList.add("active");
       const open = make("button");
