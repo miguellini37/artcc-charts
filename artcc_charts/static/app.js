@@ -66,6 +66,7 @@
       document.title = `${codeOf(CENTER, airportId)} · ${CENTER}`;
       drawHeading();
     }
+    drawEcho();
     const shown = document.querySelector("#viewer .title span");
     if (shown && openChart) shown.textContent = chartTitle();
     drawPins();
@@ -92,8 +93,8 @@
       const active = tab.dataset.airport === id;
       tab.classList.toggle("active", active);
       if (active) tab.setAttribute("aria-current", "true"); else tab.removeAttribute("aria-current");
-      if (active && tab.closest("#echo")) toggleEcho(true);
     });
+    addEcho(id);
     drawHeading();
     drawFilters();
     drawCharts();
@@ -355,13 +356,45 @@
     $("echo-toggle").setAttribute("aria-expanded", String(open));
   }
   $("echo-toggle")?.addEventListener("click", () => toggleEcho($("echo").hidden));
-  document.querySelectorAll("[data-airport]").forEach((tab) => {
-    tab.onclick = () => {
-      if (tab.dataset.airport === airportId) return;
-      history.pushState(null, "", hashOf(tab.dataset.airport));
-      showAirport(tab.dataset.airport);
-    };
-  });
+  function pickAirport(id) {
+    if (id === airportId) return;
+    history.pushState(null, "", hashOf(id));
+    showAirport(id);
+  }
+  document.querySelectorAll("[data-airport]").forEach((tab) => { tab.onclick = () => pickAirport(tab.dataset.airport); });
+
+  // The last ECHO airports opened in this center, stored newest first and shown by code.
+  const ECHO_KEY = `artcc.echo.${CENTER}`;
+  const ECHO_KEPT = 6;
+  const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
+  function recentEcho() {
+    let list;
+    try { list = JSON.parse(store.get(ECHO_KEY)); } catch { /* unreadable, start again */ }
+    return Array.isArray(list) ? list.filter(isEcho).slice(0, ECHO_KEPT) : [];
+  }
+  function addEcho(id) {
+    if (isEcho(id)) {
+      store.set(ECHO_KEY, JSON.stringify([id, ...recentEcho().filter((other) => other !== id)].slice(0, ECHO_KEPT)));
+      if (!recentEcho().includes(id)) toggleEcho(true); // storage is off, so show it in the full list
+    }
+    drawEcho();
+  }
+  function drawEcho() {
+    const box = $("echo-recent");
+    if (!box) return; // no ECHO airports in this center
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.airport : null;
+    const tabs = recentEcho().map((id) => {
+      const tab = make("button", "tab class-e", codeOf(CENTER, id));
+      tab.dataset.airport = id;
+      tab.title = window.CHARTS[CENTER][id].name;
+      if (id === airportId) { tab.classList.add("active"); tab.setAttribute("aria-current", "true"); }
+      tab.onclick = () => pickAirport(id);
+      return tab;
+    }).sort((a, b) => a.textContent < b.textContent ? -1 : 1);
+    box.replaceChildren("-", ...tabs);
+    box.hidden = tabs.length === 0;
+    tabs.find((tab) => tab.dataset.airport === focused)?.focus();
+  }
   function drawCenterMenu() {
     const byName = store.get(ORDER_KEY) === "name";
     const label = ([id, name]) => byName ? `${name} ${id}` : `${id} ${name}`;
