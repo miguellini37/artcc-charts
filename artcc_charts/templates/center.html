@@ -9,7 +9,10 @@
 <body data-center="{{ center }}">
 <header>
   <div class="bar menu">
-    <select id="center" aria-label="Center">
+{% if single %}
+    <strong class="center-name">{{ center }} {{ center_name }}</strong>
+{% endif %}
+    <select id="center" aria-label="Center"{% if single %} hidden{% endif %}>
 {% for id, name in centers.items() %}
       <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
 {% endfor %}
@@ -19,7 +22,7 @@
       <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
     </span>
     <div class="search">
-      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport in any center" autocomplete="off" spellcheck="false">
+      <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport{% if not single %} in any center{% endif %}" autocomplete="off" spellcheck="false">
       <div id="results" hidden></div>
     </div>
     <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
@@ -29,7 +32,8 @@
     <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
-    <button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button>
+    <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports"></span>
+    <span class="echo-end">-<button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button></span>
 {% endif %}
   </nav>
   <div id="expired" role="alert" hidden></div>
@@ -43,7 +47,10 @@
 </header>
 <main>
   <section id="list" aria-label="Charts">
-    <h1 id="heading" hidden></h1>
+    <div class="airport">
+      <h1 id="heading" hidden></h1>
+      <button id="pin-airport" class="set-pin" hidden></button>
+    </div>
     <div id="filters" hidden></div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>

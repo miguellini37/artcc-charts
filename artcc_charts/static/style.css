@@ -42,6 +42,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--deep); padding: 4px; }
 .menu { border-bottom: 1px solid var(--page); padding-block: 6px; }
 .echo { background: var(--row); max-height: 30vh; overflow-y: auto; }
+/* The pinned and recent ECHO airports run on from the others, and wrap with them. */
+#echo-recent { display: contents; }
+.echo-end { white-space: nowrap; color: var(--muted); }
+#echo-toggle { color: var(--text); }
 .tab { padding: 4px; margin: 0 4px; border-bottom: 4px solid transparent; line-height: 1.25; }
 .tab:hover, .tab.active { background: var(--page); }
 .tab.active { border-bottom-color: var(--mark); }
@@ -51,6 +55,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .class-e { color: var(--text); }
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; font-size: 16px; }
 #center { margin: 0 8px 0 4px; }
+.center-name { margin: 0 12px 0 8px; color: var(--bright); }
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 14px; }
 #codes button { padding: 4px 7px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
@@ -86,6 +91,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 /* Chart list */
 main { flex: 1; display: flex; min-height: 0; }
 #list { width: 33.333%; overflow-y: auto; }
+.airport { display: flex; align-items: center; }
+#pin-airport { display: flex; align-items: center; gap: 5px; margin: 8px 8px 0; padding: 3px 7px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; white-space: nowrap; color: var(--muted); }
+#pin-airport.on { color: var(--bright); }
 #heading { margin: 0; padding: 12px 8px 4px; font-size: 20px; line-height: 1.25; font-weight: 700; color: var(--bright); }
 #filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 4px 2px; font-size: 12px; }
 #filters button { padding: 2px 6px; border: 1px solid transparent; color: var(--muted); }
@@ -118,6 +126,9 @@ main { flex: 1; display: flex; min-height: 0; }
 footer { display: flex; gap: 16px; padding: 4px 12px; background: var(--deep); border-top: 1px solid var(--hover); font-size: 12px; }
 footer a { color: var(--muted); text-decoration: none; }
 footer a:hover { color: var(--bright); text-decoration: underline; }
+
+.dev footer { border-top: 2px solid var(--warn); }
+.dev footer::after { content: "DEV COPY, for trying changes"; margin-left: auto; color: var(--warn); font-weight: 700; }
 
 /* First page, About and Preferences */
 .home main { display: block; overflow-y: auto; width: 100%; padding: 24px max(16px, calc(50% - 434px)); }

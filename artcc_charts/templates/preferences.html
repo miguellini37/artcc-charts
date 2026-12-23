@@ -16,17 +16,17 @@
   <legend>Default airport codes</legend>
   <label><input type="radio" name="codes" value="faa"> FAA, such as DEN</label>
   <label><input type="radio" name="codes" value="icao"> ICAO, such as KDEN</label>
-  <p class="note">The FAA/ICAO switch at the top of a center's page overrides this for that center.</p>
+  <p class="note">{% if single %}The FAA/ICAO switch above the airports overrides this.{% else %}The FAA/ICAO switch at the top of a center's page overrides this for that center.{% endif %}</p>
   <div id="overrides" hidden>
     <p class="note"></p>
-    <button class="action">Use the default for every center</button>
+    <button class="action">Use the default{% if not single %} for every center{% endif %}</button>
   </div>
 </fieldset>
 
-<fieldset>
+<fieldset{% if single %} hidden{% endif %}>
   <legend>Order of the ARTCC menu</legend>
-  <label><input type="radio" name="order" value="code"> By code: ZAB Albuquerque, ZAN Anchorage</label>
-  <label><input type="radio" name="order" value="name"> By name: Albuquerque ZAB, Anchorage ZAN</label>
+  <label><input type="radio" name="order" value="code"> By code, such as ZDV Denver</label>
+  <label><input type="radio" name="order" value="name"> By name, such as Denver ZDV</label>
 </fieldset>
 
 <fieldset>
@@ -37,11 +37,11 @@
 </fieldset>
 
 <h2>Stored data</h2>
-<p>This browser stores your pins, recent charts, last center and preferences for this site.</p>
+<p>This browser stores your pins, recent charts and airports, last center and preferences for this site.</p>
 <div id="clear">
   <button class="action danger" id="clear-ask">Clear stored data</button>
   <div id="clear-confirm" hidden>
-    <p>Clear all pins, recent charts and preferences? This cannot be undone.</p>
+    <p>Clear all pins, recent charts and airports, and preferences? This cannot be undone.</p>
     <button class="action danger" id="clear-yes">Clear everything</button>
     <button class="action" id="clear-no">Cancel</button>
   </div>

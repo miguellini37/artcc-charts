@@ -13,7 +13,14 @@
 <p class="note">The rest of this page is a draft.</p>
 
 <h2>Using it</h2>
+{% if single %}
+<p>Pick an airport to see its diagrams, arrivals, approaches and departures. This site covers only {{ single }} {{ centers[single] }}. The <a href="{{ site_url }}">full site</a> covers every ARTCC.</p>
+{% else %}
 <p>Pick a center and an airport to see its diagrams, arrivals, approaches and departures. The site covers {{ centers|length }} centers.</p>
+{% for center in extra_sites %}
+<p>There is also a site for <a href="{{ center|lower }}/">only {{ center }} {{ centers[center] }}</a>.</p>
+{% endfor %}
+{% endif %}
 
 <h2>Charts</h2>
 <p>The charts are the FAA's own, opened from the <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/">FAA website</a>. The site updates for each 28-day FAA cycle. It is now on cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
