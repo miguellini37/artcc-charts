@@ -104,7 +104,7 @@
   function drawHeading() {
     const tab = document.querySelector(`[data-airport="${CSS.escape(airportId)}"]`);
     const airspace = [...tab.classList].find((name) => name.startsWith("class-"));
-    $("heading").replaceChildren(make("span", airspace, codeOf(CENTER, airportId)), ` ${window.CHARTS[CENTER][airportId].name}`);
+    $("heading").replaceChildren(make("span", airspace, codeOf(CENTER, airportId)), ` - ${window.CHARTS[CENTER][airportId].name}`);
     $("heading").hidden = false;
   }
 
