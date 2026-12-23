@@ -50,6 +50,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .pin b { color: var(--bright); }
 .pin small { color: var(--muted); }
 .pin.gone > button:first-child { text-decoration: line-through; color: var(--muted); }
+.pin.recent { border-width: 0 0 0 3px; background: var(--page); }
+.pin.recent .set-pin { display: grid; place-items: center; color: var(--muted); }
+.recent-label { color: var(--muted); }
+.pin ~ .recent-label { margin-left: 8px; }
 #clear-short { margin-left: auto; padding: 3px 6px; color: var(--muted); text-decoration: underline; }
 
 /* Chart list */

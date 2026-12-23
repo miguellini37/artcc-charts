@@ -3,6 +3,9 @@
   const CENTER = document.body.dataset.center;
   const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
   const PIN_KEY = "artcc.pins";
+  const RECENT_KEY = "artcc.recent";
+  const RECENT_SHOWN = 4;
+  const RECENT_KEPT = 20; // spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
   const phone = matchMedia("(max-width: 760px)");
 
@@ -106,6 +109,7 @@
     if (phone.matches) window.open(url, "_blank", "noopener");
     openChart = { center, airport, chart };
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
+    addRecent(center, airport, chart);
     drawViewer(url);
     drawCharts();
     drawPins();
@@ -129,12 +133,12 @@
 
   // ---- Pins ----
   // A pin is { center, airport, type, name, expires }. No expiry means long-term.
-  function readPins() {
-    let pins;
-    try { pins = JSON.parse(store.get(PIN_KEY)); } catch { /* unreadable, start again */ }
-    if (!Array.isArray(pins)) return [];
-    return pins.filter((p) => p && SITE.centers[p.center] && (!p.expires || p.expires > Date.now()));
+  function readList(key) {
+    let list;
+    try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
+    return Array.isArray(list) ? list.filter((p) => p && SITE.centers[p.center]) : [];
   }
+  const readPins = () => readList(PIN_KEY).filter((p) => !p.expires || p.expires > Date.now());
   const pinMatches = (p, center, airport, type, name) =>
     p.center === center && p.airport === airport && p.type === type && slug(type, p.name) === slug(type, name);
 
@@ -144,16 +148,37 @@
     drawPins();
   }
 
+  const shortPin = (center, airport, type, name) => ({ center, airport, type, name, expires: Date.now() + SHORT_PIN_MS });
+
+  // ---- Recent charts ----
+  // The last charts opened, except pinned ones: { center, airport, type, name, opened, added }.
+  // "opened" decides which are shown. "added" keeps each one in place while it is shown,
+  // so that going back and forth between two charts does not shuffle the row.
+  function shownRecents(pins) {
+    return readList(RECENT_KEY)
+      .filter((r) => !pins.some((p) => pinMatches(p, r.center, r.airport, r.type, r.name)))
+      .sort((a, b) => b.opened - a.opened).slice(0, RECENT_SHOWN)
+      .sort((a, b) => b.added - a.added);
+  }
+  function addRecent(center, airport, [type, name]) {
+    const now = Date.now();
+    const same = (r) => pinMatches(r, center, airport, type, name);
+    const added = shownRecents(readPins()).find(same)?.added ?? now;
+    const others = readList(RECENT_KEY).filter((r) => !same(r)).sort((a, b) => b.opened - a.opened);
+    store.set(RECENT_KEY, JSON.stringify([{ center, airport, type, name, opened: now, added }, ...others].slice(0, RECENT_KEPT)));
+  }
+
   // Each click moves a chart on: not pinned, short-term, long-term, not pinned.
   function cyclePin([type, name]) {
     const pins = readPins();
     const at = pins.findIndex((p) => pinMatches(p, CENTER, airportId, type, name));
-    if (at < 0) pins.push({ center: CENTER, airport: airportId, type, name, expires: Date.now() + SHORT_PIN_MS });
+    if (at < 0) pins.push(shortPin(CENTER, airportId, type, name));
     else if (pins[at].expires) pins[at] = { ...pins[at], expires: null };
     else pins.splice(at, 1);
     writePins(pins);
   }
 
+  const PIN_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.5h6l-1 5 2.5 3h-9l2.5-3zM8 9.5v5"/></svg>';
   function pinButton(pins, chart) {
     const [type, name] = chart;
     const pin = pins.find((p) => pinMatches(p, CENTER, airportId, type, name));
@@ -162,7 +187,7 @@
     const button = make("button", `set-pin ${state && "on"} ${state}`);
     button.title = label;
     button.setAttribute("aria-label", `${name}: ${label}`);
-    button.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.5h6l-1 5 2.5 3h-9l2.5-3zM8 9.5v5"/></svg>';
+    button.innerHTML = PIN_ICON;
     button.onclick = () => {
       const id = slug(type, name);
       cyclePin(chart);
@@ -172,11 +197,19 @@
     return button;
   }
 
+  function clearButton() {
+    const clear = make("button", "", "Clear short-term");
+    clear.id = "clear-short";
+    clear.onclick = () => writePins(readPins().filter((p) => !p.expires));
+    return clear;
+  }
+
   let pinDraw = 0;
   async function drawPins() {
     const draw = ++pinDraw;
     const pins = readPins();
-    const centers = [...new Set(pins.map((p) => p.center))];
+    const recents = shownRecents(pins);
+    const centers = [...new Set([...pins, ...recents].map((p) => p.center))];
     const failed = new Set();
     await Promise.all(centers.map((c) => chartsOf(c).catch(() => failed.add(c))));
     if (draw !== pinDraw) return; // a newer redraw has started
@@ -208,14 +241,28 @@
       box.append(open, remove);
       return box;
     });
-    if (pins.some((p) => p.expires)) {
-      const clear = make("button", "", "Clear short-term");
-      clear.id = "clear-short";
-      clear.onclick = () => writePins(readPins().filter((p) => !p.expires));
-      nodes.push(clear);
-    }
+    const recentNodes = recents.flatMap((recent) => {
+      const { center, airport, type, name } = recent;
+      const chart = failed.has(center) ? undefined : findChart(window.CHARTS[center][airport], type, name);
+      if (!chart) return []; // gone since it was opened, and nobody asked to keep it
+      const box = make("span", `pin recent t-${type}`);
+      if (sameChart(openChart, center, airport, chart)) box.classList.add("active");
+      const open = make("button");
+      open.append(make("b", "", airport), ` ${chart[1]}`);
+      open.title = "Recently opened";
+      open.onclick = () => view(center, airport, chart);
+      const keep = make("button", "set-pin");
+      keep.title = "Pin for 12 hours";
+      keep.setAttribute("aria-label", `Pin for 12 hours: ${airport} ${chart[1]}`);
+      keep.innerHTML = PIN_ICON;
+      keep.onclick = () => writePins([...readPins(), shortPin(center, airport, type, chart[1])]);
+      box.append(open, keep);
+      return [box];
+    });
+    if (recentNodes.length) nodes.push(make("span", "recent-label", "Recent"), ...recentNodes);
+    if (pins.some((p) => p.expires)) nodes.push(clearButton());
     $("pins").replaceChildren(...nodes);
-    $("pins").hidden = pins.length === 0;
+    $("pins").hidden = nodes.length === 0;
   }
 
   // ---- Search ----
@@ -298,7 +345,7 @@
 
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
-  window.addEventListener("storage", (event) => { if (event.key === PIN_KEY) { drawCharts(); drawPins(); } });
+  window.addEventListener("storage", (event) => { if (event.key === PIN_KEY || event.key === RECENT_KEY) { drawCharts(); drawPins(); } });
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); }, 5 * 60 * 1000);
 
   store.set("artcc.center", CENTER);
