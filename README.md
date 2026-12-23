@@ -100,6 +100,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
 | `artcc.default-codes` | `faa` or `icao` |
 | `artcc.center-order` | `code` or `name` |
+| `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.center` | The last center opened |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |

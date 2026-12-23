@@ -6,6 +6,7 @@
   const PIN_KEY = `${SAVED}pins`;
   const RECENT_KEY = `${SAVED}recent`;
   const ORDER_KEY = `${SAVED}center-order`;
+  const MENU_KEY = `${SAVED}menu-centers`;
   const RECENT_SHOWN = 8;
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
@@ -428,15 +429,37 @@
     button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
     button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
   }
+  // The centers picked on the Preferences page, or none to list them all.
+  function pickedCenters() {
+    let list;
+    try { list = JSON.parse(store.get(MENU_KEY)); } catch { /* unreadable, so list them all */ }
+    return Array.isArray(list) ? list.filter((id) => Object.hasOwn(SITE.centers, id)) : [];
+  }
+  let allCenters = false; // true once More is chosen
   function drawCenterMenu() {
     const byName = store.get(ORDER_KEY) === "name";
     const label = ([id, name]) => byName ? `${name} ${id}` : `${id} ${name}`;
     const options = Object.entries(SITE.centers).map((center) => new Option(label(center), center[0]));
     options.sort((a, b) => a.text < b.text ? -1 : 1);
-    $("center").replaceChildren(...options);
+    const picked = pickedCenters();
+    const isShown = (option) => !picked.length || option.value === CENTER || picked.includes(option.value);
+    const others = options.filter((option) => !isShown(option));
+    $("center").replaceChildren(...options.filter(isShown));
+    if (others.length && allCenters) {
+      const group = make("optgroup");
+      group.label = "More ARTCCs";
+      group.append(...others);
+      $("center").append(group);
+    } else if (others.length) $("center").append(new Option("More…", "more"));
     $("center").value = CENTER; // browsers may restore an old choice on Back
   }
-  $("center").onchange = (event) => { location.href = `${event.target.value}.html`; };
+  $("center").onchange = (event) => {
+    if (event.target.value !== "more") { location.href = `${event.target.value}.html`; return; }
+    allCenters = true;
+    drawCenterMenu();
+    // Open the menu again with the full list. Where the browser does not allow it, the next click does.
+    try { event.target.showPicker(); } catch { /* not allowed */ }
+  };
 
   function openFromLink() {
     let parts;

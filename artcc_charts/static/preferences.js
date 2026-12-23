@@ -3,6 +3,7 @@
 (() => {
   const PREFIX = SAVED; // from head.html. Every key this site stores starts with it
   const CODES_KEY = `${SAVED}codes.`; // plus a center: that center's own choice
+  const MENU_KEY = `${SAVED}menu-centers`; // a list of center codes, or nothing to show them all
   const SETTINGS = {
     codes: { key: `${SAVED}default-codes`, fallback: "faa" },
     order: { key: `${SAVED}center-order`, fallback: "code" },
@@ -17,6 +18,30 @@
   const removeAll = (prefix) => change((storage) =>
     Object.keys(storage).filter((key) => key.startsWith(prefix)).forEach((key) => storage.removeItem(key)));
 
+  // ---- Centers in the menu ----
+  const menuBoxes = Object.entries(SITE.centers).sort().map(([id, name]) => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = id;
+    box.onchange = () => saveMenu(menuBoxes.filter((other) => other.checked).map((other) => other.value));
+    const label = document.createElement("label");
+    label.append(box, ` ${id} ${name}`);
+    $("menu-centers").append(label);
+    return box;
+  });
+  function saveMenu(centers) {
+    change((storage) => { if (centers.length) storage.setItem(MENU_KEY, JSON.stringify(centers)); else storage.removeItem(MENU_KEY); });
+    $("menu-all").hidden = centers.length === 0;
+    $("clear-done").textContent = "";
+  }
+  $("menu-all").onclick = () => { saveMenu([]); draw(); menuBoxes[0].focus(); };
+  function drawMenu() {
+    let saved;
+    try { saved = JSON.parse(get(MENU_KEY)); } catch { /* unreadable, so none are picked */ }
+    menuBoxes.forEach((box) => { box.checked = Array.isArray(saved) && saved.includes(box.value); });
+    $("menu-all").hidden = !menuBoxes.some((box) => box.checked);
+  }
+
   function draw() {
     applyColors(); // defined in head.html
     for (const [name, { key, fallback }] of Object.entries(SETTINGS)) {
@@ -24,6 +49,7 @@
       const saved = inputs.find((input) => input.value === get(key));
       (saved ?? inputs.find((input) => input.value === fallback)).checked = true;
     }
+    drawMenu();
     const own = Object.keys(SITE.centers).filter((center) => get(CODES_KEY + center));
     $("overrides").hidden = own.length === 0;
     $("overrides").querySelector("p").textContent =
