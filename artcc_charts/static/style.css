@@ -126,6 +126,9 @@ footer { display: flex; gap: 16px; padding: 4px 12px; background: var(--deep); b
 footer a { color: var(--muted); text-decoration: none; }
 footer a:hover { color: var(--bright); text-decoration: underline; }
 
+.dev footer { border-top: 2px solid var(--warn); }
+.dev footer::after { content: "DEV COPY, for trying changes"; margin-left: auto; color: var(--warn); font-weight: 700; }
+
 /* First page, About and Preferences */
 .home main { display: block; overflow-y: auto; width: 100%; padding: 24px max(16px, calc(50% - 434px)); }
 .home h1 { font-size: 24px; color: var(--bright); margin: 0 0 4px; }

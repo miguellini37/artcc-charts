@@ -8,7 +8,7 @@
 <script>
 // Reopen the last center used, unless the visitor asked for this list.
 try {
-  var last = localStorage.getItem("artcc.center");
+  var last = localStorage.getItem(SAVED + "center");
   if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
 } catch (e) {}
 </script>

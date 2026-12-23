@@ -2,9 +2,10 @@
 (() => {
   const CENTER = document.body.dataset.center;
   const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
-  const PIN_KEY = "artcc.pins";
-  const RECENT_KEY = "artcc.recent";
-  const ORDER_KEY = "artcc.center-order";
+  // SAVED, from head.html, starts the name of everything saved in the browser.
+  const PIN_KEY = `${SAVED}pins`;
+  const RECENT_KEY = `${SAVED}recent`;
+  const ORDER_KEY = `${SAVED}center-order`;
   const RECENT_SHOWN = 8;
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
@@ -52,8 +53,8 @@
   // Pins, links and data always use the FAA identifier. Only what is shown changes.
   // Each center has its own setting, which also applies to its airports in pins and search.
   // Until someone uses the switch there, it follows the default from the Preferences page.
-  const CODES_KEY = "artcc.codes.";
-  const DEFAULT_CODES_KEY = "artcc.default-codes";
+  const CODES_KEY = `${SAVED}codes.`;
+  const DEFAULT_CODES_KEY = `${SAVED}default-codes`;
   const codesFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
   const codeOf = (center, id, icao = window.CHARTS[center]?.[id]?.icao) =>
     codesFor(center) === "icao" && icao ? icao : id;
@@ -366,8 +367,8 @@
   // Before the ECHO button: this center's pinned ECHO airports, then the last ones opened. Both are in
   // the order of the full ECHO list, where codes that start with a number come last.
   // Recent ones are stored newest first. A pin is { airport, expires }, with no expiry if long-term.
-  const ECHO_KEY = `artcc.echo.${CENTER}`;
-  const ECHO_PIN_KEY = `artcc.echo-pins.${CENTER}`;
+  const ECHO_KEY = `${SAVED}echo.${CENTER}`;
+  const ECHO_PIN_KEY = `${SAVED}echo-pins.${CENTER}`;
   const ECHO_SHOWN = 6;
   const ECHO_KEPT = 30; // spares, to fill the gap when a recent airport gets pinned
   const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
@@ -466,11 +467,11 @@
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
   const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); };
-  window.addEventListener("storage", (event) => { if (event.key !== "artcc.center") drawStored(); });
+  window.addEventListener("storage", (event) => { if (event.key !== `${SAVED}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
 
-  store.set("artcc.center", CENTER);
+  store.set(`${SAVED}center`, CENTER);
   drawCenterMenu();
   checkExpiry();
   openFromLink();
