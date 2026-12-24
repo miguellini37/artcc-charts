@@ -231,6 +231,21 @@
     drawCharts();
   }
 
+  // The runways in the name of an approach: ILS OR LOC RWY 16L gives 16L, and VISUAL RWY 28L/R gives 28L and 28R.
+  const runwaysOf = (name) => {
+    const [, number, sides] = name.match(/ RWYS? (\d+) ?([LCR](?:\/[LCR])*)?/) ?? [];
+    return !number ? [] : !sides ? [number] : sides.split("/").map((side) => number + side);
+  };
+  // Runways that only have approaches of kinds that are off, such as "RWY 13 (GPS)". Without this, it would
+  // look as if they had none. A runway without a letter, as in some visual approaches, stands for all sides.
+  function hiddenRunways(groups, on) {
+    const kinds = {}; // by runway: the kinds it has
+    for (const [{ name }] of groups) for (const runway of runwaysOf(name)) (kinds[runway] ??= new Set()).add(kindOf(name));
+    const seen = Object.keys(kinds).filter((runway) => [...kinds[runway]].some((kind) => on.includes(kind)));
+    return Object.keys(kinds).filter((runway) => !seen.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway))))
+      .sort().map((runway) => `RWY ${runway} (${KIND_ORDER.filter((kind) => kinds[runway].has(kind)).join(", ")})`);
+  }
+
   // The approaches to show, and their switches. Up to MANY_APPROACHES are all shown, without switches.
   function pickApproaches(groups) {
     if (groups.length <= MANY_APPROACHES) return { shown: groups };
@@ -270,7 +285,9 @@
         present.filter((other) => (other === kind) !== on.includes(other)));
     }
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
-    return { shown: groups.filter(([{ name }]) => on.includes(kindOf(name))), switches };
+    // Only with the usual kinds. Someone who changed the switches here knows what they turned off.
+    const hidden = saved ? [] : hiddenRunways(groups, on);
+    return { shown: groups.filter(([{ name }]) => on.includes(kindOf(name))), switches, hidden };
   }
 
   // ---- Current page state ----
@@ -367,13 +384,14 @@
       const groups = groupPages(charts.filter((c) => c.type === type));
       // Leave out types that the airport does not have, or that are filtered out.
       if (!groups.length || (only !== "all" && only !== type)) return [];
-      const { shown, switches } = type === "iap" ? pickApproaches(groups) : { shown: groups };
+      const { shown, switches, hidden } = type === "iap" ? pickApproaches(groups) : { shown: groups };
       const heading = make("div", `kind t-${type}`);
       heading.append(make("h2", "", label), make("small", "", switches ? `${shown.length}/${groups.length}` : groups.length));
       if (switches) heading.append(switches);
       const boxes = make("div", "boxes");
       boxes.append(...shown.map((pages) => chartBox(pins, pages)));
-      return [heading, boxes];
+      if (!hidden?.length) return [heading, boxes];
+      return [heading, make("p", "off-note", `Switched off: ${hidden.join(", ")}`), boxes];
     }));
   }
 
