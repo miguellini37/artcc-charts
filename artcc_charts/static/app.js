@@ -374,9 +374,13 @@
   }
 
   // ---- Chart viewer ----
+  // The FAA puts the minimums of a whole region in one PDF of up to 50 pages or so. In the ones for takeoff
+  // minimums, most airports have a bookmark named after them, such as (DEN). This is the end of an address
+  // that opens the PDF there. Without such a bookmark, a viewer shows the first page as usual.
+  const bookmark = (airport, { type }) => type === "min" ? `#nameddest=(${airport})` : "";
   // Opens a chart: everything that a click on a chart, a pin or a page number does.
   function openInViewer(center, airport, chart) {
-    const url = SITE.base + encodeURIComponent(chart.pdf);
+    const url = SITE.base + encodeURIComponent(chart.pdf) + bookmark(airport, chart);
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
     if (phone.matches) window.open(url, "_blank", "noopener");
     openChart = { center, airport, chart };
@@ -438,14 +442,14 @@
       title.append(make("small", "", `Not changed for cycle ${SITE.cycle}. The dates printed on it are older.`));
     }
     const link = make("a", "at-faa", "Open at FAA");
-    link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) : url; // set in an offline copy
+    link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
     title.append(darkChartButton(), link);
     // The browser's own PDF viewer. The text inside only shows if it has none.
     const pdf = make("object");
     pdf.type = "application/pdf";
-    pdf.data = `${url}#navpanes=0`; // without the list of pages at the side, in Chrome and Edge
+    pdf.data = `${url}${url.includes("#") ? "&" : "#"}navpanes=0`; // without the list of pages at the side, in Chrome and Edge
     pdf.setAttribute("aria-label", chartTitle());
     pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
     const box = make("div", "pdf");
