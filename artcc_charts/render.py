@@ -17,10 +17,14 @@ change where static/app.js, static/shared.js or static/preferences.js reads it.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
+from base64 import b64encode
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -31,6 +35,9 @@ from .parse import SiteData
 
 # This package's folder, which holds the templates and static files.
 HERE = Path(__file__).parent
+# Where head.html leaves room for the page's policy, and the scripts written inside a page.
+POLICY_MARK = "@@policy@@"
+INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 
 
 def _script(target: Path, statement: str, value) -> None:
@@ -40,6 +47,30 @@ def _script(target: Path, statement: str, value) -> None:
     # These separators leave out the spaces, which makes the files smaller.
     text = json.dumps(value, separators=(",", ":"))
     target.write_text(f"{statement}{text};\n", encoding="utf-8")
+
+
+def _add_policy(page: str) -> str:
+    """Fill in a page's Content-Security-Policy, which tells the browser what the page may load and run.
+
+    Only our own files, the scripts written inside this page (each named by its hash) and charts from
+    the FAA are allowed. If text from the FAA or from storage ever reached the page as HTML, the
+    browser would refuse to run it. A script changed in a template gets its new hash by itself.
+    """
+    hashes = [b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in INLINE_SCRIPT.findall(page)]
+    faa = "{0.scheme}://{0.netloc}".format(urlsplit(CHART_BASE))
+    policy = "; ".join([
+        "default-src 'none'",
+        # file: is for a build opened from its folder, where browsers do not agree on what 'self' is.
+        # On the web it allows nothing, because a web page may not load files from a computer.
+        "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
+        "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
+        "img-src 'self' file: data:",
+        f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
+        f"frame-src {faa}",
+        "base-uri 'none'",
+        "form-action 'self'",
+    ])
+    return page.replace(POLICY_MARK, policy)
 
 
 def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> None:
@@ -103,17 +134,17 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
             # The row at the top, and the ones behind the ECHO button.
             main_airports=[a for a in airports if a.airspace_class != "E"],
             echo_airports=[a for a in airports if a.airspace_class == "E"])
-        (out / f"{center}.html").write_text(page, encoding="utf-8")
+        (out / f"{center}.html").write_text(_add_policy(page), encoding="utf-8")
 
     # ---- First page, other pages and the summary ----
     summary = summarize(data)
     if saved:
         summary["offline"] = saved.summary
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
-    (out / "index.html").write_text(index, encoding="utf-8")
+    (out / "index.html").write_text(_add_policy(index), encoding="utf-8")
     # To add a page, put its template in templates/ and its name here.
     for name in ("about.html", "preferences.html"):
-        (out / name).write_text(env.get_template(name).render(**shared), encoding="utf-8")
+        (out / name).write_text(_add_policy(env.get_template(name).render(**shared)), encoding="utf-8")
     # Last, because a folder with build.json counts as a finished site.
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 

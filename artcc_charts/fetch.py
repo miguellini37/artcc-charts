@@ -18,7 +18,6 @@ from __future__ import annotations
 import gzip
 import http.client
 import os
-import shutil
 import time
 import urllib.error
 import urllib.request
@@ -35,16 +34,31 @@ from .cycle import Cycle
 # How the script names itself to the FAA, and how often it tries a failed download.
 HEADERS = {"User-Agent": "artcc-charts/1.0"}
 ATTEMPTS = 4
+# No single FAA file comes near this size. The index is 16 MB, and the largest chart a few MB.
+MAX_BYTES = 200_000_000
 
 
 class NotAtFAA(RuntimeError):
     """The FAA has no file at this address."""
 
 
+class _KeepsHttps(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect, except one that leaves https for an address anyone on the way could answer."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Refuse the redirect, or leave it to the standard library."""
+        if req.full_url.lower().startswith("https:") and not newurl.lower().startswith("https:"):
+            raise urllib.error.HTTPError(req.full_url, code, "redirect away from https refused", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_KeepsHttps)
+
+
 def _open(url: str, method: str = "GET", **headers: str):
     """Send a request to the FAA and return the open response."""
     request = urllib.request.Request(url, headers={**HEADERS, **headers}, method=method)
-    return urllib.request.urlopen(request, timeout=120)
+    return _opener.open(request, timeout=120)
 
 
 class Connection:
@@ -118,7 +132,14 @@ def _save(response, partial: Path) -> None:
     zipped = response.headers.get("Content-Encoding") == "gzip"
     with open(partial, "wb") as out:
         # A download cut short raises EOFError when zipped. Otherwise the size shows it.
-        shutil.copyfileobj(gzip.GzipFile(fileobj=response) if zipped else response, out)
+        source = gzip.GzipFile(fileobj=response) if zipped else response
+        # In pieces, to stop at MAX_BYTES. A small zipped answer can unpack to any size.
+        size = 0
+        while piece := source.read(1 << 16):
+            size += len(piece)
+            if size > MAX_BYTES:
+                raise OSError("far larger than any FAA file")
+            out.write(piece)
     expected = response.headers.get("Content-Length")
     if expected and not zipped and partial.stat().st_size != int(expected):
         raise OSError("incomplete download")
