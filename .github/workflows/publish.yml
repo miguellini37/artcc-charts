@@ -13,8 +13,8 @@
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
 #
-# GitHub always runs the copy of this file on main. A change to it on dev has no effect until
-# it is released to main.
+# Scheduled and dev-triggered runs use the copy on main. Run it manually on main.
+# A change to this workflow on dev has no effect until it is released to main.
 name: Update and publish charts
 
 on:
@@ -28,6 +28,10 @@ on:
     branches: [main]
     # This workflow commits last-build.json itself, and must not start itself again.
     paths-ignore: [last-build.json, "**.md"]
+  workflow_run:
+    workflows: ["Publish the dev copy"]
+    types: [completed]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       for_dev:
@@ -45,6 +49,7 @@ permissions: {}
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -54,6 +59,7 @@ jobs:
       built: ${{ steps.build.outputs.built }}
       summary: ${{ steps.build.outputs.summary }}
       cycle: ${{ steps.cycle.outputs.id }}
+      live_artifact: ${{ steps.live_artifact.outputs.artifact-id }}
     steps:
       # The long codes pin each action to an exact version, and the comment says which one. To update
       # one, change both, everywhere it is used here and in test.yml.
@@ -91,6 +97,7 @@ jobs:
             echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: live_artifact
         if: steps.build.outputs.built == 'true'
         with:
           name: live-site
@@ -143,7 +150,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: live-site
+          artifact-ids: ${{ needs.build.outputs.live_artifact }}
           path: site
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.dev.result == 'success'
@@ -154,7 +161,7 @@ jobs:
         id: join
         env:
           DEV: ${{ needs.dev.result }}
-          DEV_REQUIRED: ${{ inputs.for_dev }}
+          DEV_REQUIRED: ${{ github.event_name == 'workflow_run' || inputs.for_dev }}
         run: |
           rm -rf site/dev
           if [ "$DEV" = success ] && [ -f dev-site/index.html ]; then
@@ -176,7 +183,7 @@ jobs:
 
   deploy:
     needs: [build, pages]
-    if: ${{ !cancelled() && needs.pages.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.pages.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
