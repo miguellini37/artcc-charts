@@ -77,7 +77,8 @@
   // ---- Chart identity ----
   // Departures and arrivals carry a revision number in their name (AALLE FOUR).
   // Leaving it out lets links and pins follow a chart into the next revision.
-  const REVISION = /\s(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE)(?=\s*(\(|,|$))/;
+  // A few write it as a digit (DEVLN 1), or put a runway after it (TIN CITY FIVE RWY 17).
+  const REVISION = /\s(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|\d)(?=\s*(\(|,|$)|\sRWYS?\s)/;
   // AALLE FOUR (RNAV) becomes AALLE (RNAV). Other types of chart have no revision in their name.
   const nameWithoutRevision = (type, name) => type === "dp" || type === "star" ? name.replace(REVISION, "") : name;
   // The name as it appears in links: "ILS OR LOC RWY 16L" becomes ils-or-loc-rwy-16l.
@@ -193,9 +194,9 @@
     ["CONV", "Converging approaches", /CONVERGING/],
     ["SPEC", "Special ILS: CAT II, CAT III and SA CAT", /CAT I/],
     ["RNP", "RNAV (RNP)", /\(RNP\)/],
-    ["GPS", "RNAV (GPS)", /^RNAV \(GPS\)/],
+    ["GPS", "RNAV (GPS) and GPS", /^(HI-)?(RNAV \(GPS\)|GPS)/],
     ["VIS", "Charted visual approaches", /VISUAL/],
-    ["ILS", "ILS, localizer and LDA", /^(HI-)?(ILS|LOC|LDA)/],
+    ["ILS", "ILS, GLS, localizer and LDA", /^(HI-)?(ILS|LOC|LDA|GLS)/],
     ["VOR", "VOR, TACAN and NDB", /^(HI-)?(VOR|TACAN|NDB)/],
     ["OTH", "Other approaches", /^/],
   ];
@@ -266,7 +267,9 @@
         present.filter((other) => (other === kind) !== on.includes(other)));
     }
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
-    return { shown: groups.filter(([{ name }]) => on.includes(kindOf(name))), switches };
+    // The open chart stays in the list while its kind is off, as after a link, a pin or a recent chart.
+    const isOpen = (pages) => pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
+    return { shown: groups.filter((pages) => on.includes(kindOf(pages[0].name)) || isOpen(pages)), switches };
   }
 
   // ---- Current page state ----

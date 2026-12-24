@@ -82,7 +82,7 @@
     <p class="note above">For airports with more than 20 approaches. The switches on an airport's page override this for that airport. An airport with none of the kinds you pick shows all.</p>
     {# Like APPROACH_KINDS in app.js, in the order of KIND_ORDER. The 20 is MANY_APPROACHES there. #}
     <div class="centers" role="group" aria-labelledby="kinds-title">
-{% for kind, words in [("ILS", "ILS, LOC, LDA"), ("SPEC", "CAT II, III, SA CAT"), ("CONV", "Converging"), ("RNP", "RNAV (RNP)"),
+{% for kind, words in [("ILS", "ILS, GLS, LOC, LDA"), ("SPEC", "CAT II, III, SA CAT"), ("CONV", "Converging"), ("RNP", "RNAV (RNP)"),
                        ("GPS", "RNAV (GPS)"), ("VOR", "VOR, TACAN, NDB"), ("VIS", "Visual"), ("OTH", "Other")] %}
       <label><input type="checkbox" name="approaches" value="{{ kind }}"><span><b>{{ kind }}</b> <small>{{ words }}</small></span></label>
 {% endfor %}
