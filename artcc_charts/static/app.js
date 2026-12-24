@@ -344,7 +344,9 @@
   function chartBox(pins, pages) {
     const { type, name } = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
-    const pinned = pages.find((chart) => pins.some((p) => pinMatches(p, CENTER, airportId, chart.type, chart.name)));
+    const isPinned = (chart) => pins.some((p) => pinMatches(p, CENTER, airportId, chart.type, chart.name));
+    // A chart pinned on page 2 shows as pinned whichever page is open, and cannot be pinned a second time.
+    const pinned = open && isPinned(open) ? open : pages.find(isPinned);
     const last = lastPage(airportId, pages); // the page that the button itself opens
     const box = make("div", `chart t-${type}${open ? " active" : ""}`);
     const words = make("div");
@@ -352,8 +354,8 @@
     link.className = "open";
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
-    // The pin is for the page that is open, or else one that is pinned, or else the one that would open.
-    box.append(words, pinButton(pins, open ?? pinned ?? last));
+    // The pin is for a page that is pinned. If none is: the page that is open, or else the one that would open.
+    box.append(words, pinButton(pins, pinned ?? open ?? last));
     return box;
   }
 
