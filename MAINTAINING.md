@@ -96,6 +96,7 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 | Which approaches show first at busy airports | `DEFAULT_APPROACH_KINDS` and `MANY_APPROACHES` in `static/app.js` |
 | How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
+| How dark charts look | The `dark-chart` filter in `templates/center.html` |
 | Add a color scheme | `static/style.css` and `templates/preferences.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
 | When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
@@ -135,6 +136,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.pages` | Page last opened of each chart with several pages, if not the first |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
 | `artcc.colors` | `blue`, `dark` or `light` |
+| `artcc.dark-charts` | `on` while the "Dark chart" button is on |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened |
 | `artcc.flyer` | `hidden` once "Don't show again" is ticked |

@@ -255,13 +255,29 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #viewer .title small { color: var(--muted); }
 #viewer .page-label { color: var(--text); margin-right: -6px; }
 #viewer .title .pages a { padding: 0 9px; }
-/* The "Open at FAA" link, at the right end. */
-#viewer .at-faa { margin-left: auto; color: var(--link); white-space: nowrap; text-decoration: none; }
+/* The "Dark chart" button and the "Open at FAA" link, at the right end. */
+#dark-chart-button { margin-left: auto; padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
+#dark-chart-button:hover { color: var(--bright); }
+#dark-chart-button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+#dark-chart-button[hidden] + .at-faa { margin-left: auto; }
+#viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
 #viewer .at-faa:hover { text-decoration: underline; }
 #viewer .hint { padding: 8px 12px; }
 /* The PDF. White, because that is what shows before it loads. */
-#viewer object { flex: 1; width: 100%; min-height: 0; background: #fff; }
-#viewer object p { color: #111827; padding: 16px; }
+.pdf { flex: 1; position: relative; display: flex; min-height: 0; }
+.pdf object { flex: 1; width: 100%; background: #fff; }
+.pdf object p { color: #111827; padding: 16px; }
+/* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
+   it. Clicks go through it. Each browser has its own PDF viewer, and app.js sets data-browser.
+   Chrome and Edge allow the filter from templates/center.html here, but not on the PDF itself.
+   Firefox is the other way around. Safari allows only the simpler built-in filters. */
+.dark-chart .pdf object { background: #282828; }
+.dark-chart .pdf::after { content: ""; position: absolute; inset: 0; pointer-events: none; -webkit-backdrop-filter: invert(0.91) hue-rotate(180deg); backdrop-filter: invert(0.91) hue-rotate(180deg); }
+/* The toolbar is 56px high. The last 12px are plain gray, which lets the filter find the thin gap below it. */
+.dark-chart[data-browser="chrome"] .pdf::after { top: 44px; backdrop-filter: url("#dark-chart"); }
+.dark-chart[data-browser="edge"] .pdf::after { top: 41px; backdrop-filter: url("#dark-chart"); }
+.dark-chart[data-browser="firefox"] .pdf::after { content: none; }
+.dark-chart[data-browser="firefox"] .pdf object { filter: url("#dark-chart"); }
 
 /* ==== Footer ====
    Always in view. */

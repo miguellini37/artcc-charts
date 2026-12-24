@@ -373,6 +373,38 @@
     return chartTitle(pagesOf(center, airport, chart).length > 1 ? pageOf(chart.name).name : chart.name);
   };
 
+  // Dark charts, for every chart until switched off. The filter that does it is in templates/center.html.
+  // Browsers that cannot show a PDF in the page have nothing to darken, so they get no button.
+  const DARK_CHART_KEY = `${STORAGE_PREFIX}dark-charts`;
+  const canDarken = navigator.pdfViewerEnabled !== false;
+  let darkCharts = false; // kept here too, for browsers that block storage
+  // Which PDF viewer this is. style.css needs to know, and Firefox needs its toolbar's height in the filter.
+  const [browser] = [["firefox", /Firefox/], ["edge", /Edg\//], ["chrome", /Chrome/], ["other", /^/]].find(([, test]) => test.test(navigator.userAgent));
+  byId("viewer").dataset.browser = browser;
+  if (browser === "firefox") byId("pdf-toolbar").setAttribute("height", 32);
+
+  // Shows the open chart dark or as printed. The PDF stays loaded, with its zoom and position.
+  function drawDarkChart() {
+    byId("viewer").classList.toggle("dark-chart", canDarken && darkCharts);
+    byId("dark-chart-button")?.setAttribute("aria-pressed", String(darkCharts));
+  }
+  function readDarkChart() {
+    darkCharts = store.get(DARK_CHART_KEY) === "on";
+    drawDarkChart();
+  }
+  function darkChartButton() {
+    const button = make("button", "", "Dark chart");
+    button.id = "dark-chart-button";
+    button.title = "Show charts light on dark";
+    button.hidden = !canDarken;
+    button.onclick = () => {
+      darkCharts = !darkCharts;
+      if (darkCharts) store.set(DARK_CHART_KEY, "on"); else store.remove(DARK_CHART_KEY);
+      drawDarkChart();
+    };
+    return button;
+  }
+
   // Fills the right side: a line with the title and links, and the PDF below it.
   function drawViewer(url) {
     const title = make("div", "title");
@@ -388,14 +420,17 @@
     link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
-    title.append(link);
+    title.append(darkChartButton(), link);
     // The browser's own PDF viewer. The text inside only shows if it has none.
     const pdf = make("object");
     pdf.type = "application/pdf";
     pdf.data = `${url}#navpanes=0`; // without the list of pages at the side, in Chrome and Edge
     pdf.setAttribute("aria-label", chartTitle());
     pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
-    byId("viewer").replaceChildren(title, pdf);
+    const box = make("div", "pdf");
+    box.append(pdf);
+    byId("viewer").replaceChildren(title, box);
+    drawDarkChart();
   }
 
   // ---- Pins ----
@@ -707,7 +742,7 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); };
+  const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); readDarkChart(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.
@@ -718,6 +753,7 @@
   setUpSearch(CENTER);
   drawCenterMenu();
   checkExpiry();
+  readDarkChart();
   openFromLink();
   drawCodes();
 })();
