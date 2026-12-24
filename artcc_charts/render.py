@@ -44,7 +44,8 @@ def write_site(data: SiteData, out: Path) -> None:
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
         "base": CHART_BASE.format(cycle=data.cycle),
-        "types": {code: label for code, label, _ in CHART_TYPES},
+        "types": {code: label for code, label, _, _ in CHART_TYPES},
+        "short": {code: short for code, _, short, _ in CHART_TYPES},
         "centers": centers,
     })
     _script(out / "data" / "airports.js", "window.AIRPORTS=", [

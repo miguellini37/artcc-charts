@@ -57,7 +57,7 @@ class ParseTest(unittest.TestCase):
         data = load(sample.write(self.folder))
         self.assertEqual([a.ident for a in data.centers["ZDV"]], ["DEN", "COS", "AKO", "9V5"])
         self.assertEqual([c.type for c in data.centers["ZDV"][0].charts],
-                         ["apd", "min", "star", "star", "iap", "dp", "dau"])
+                         ["iap", "star", "star", "dp", "apd", "dau", "min"])
         self.assertEqual(data.centers["ZDV"][1].charts[0].type, "star")  # the FAA's new STR code
         self.assertEqual([a.airspace for a in data.centers["ZDV"]], ["B", "C", "D", "E"])  # AKO has a tower
         self.assertEqual(data.excluded, [("HNL", "ZHN")])

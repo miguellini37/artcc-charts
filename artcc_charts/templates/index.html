@@ -5,28 +5,50 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ site_name }}</title>
 {% include "head.html" %}
-{% if single %}
-<script>location.replace("{{ single }}.html");</script>
-{% else %}
 <script>
-// Reopen the last center used, unless the visitor asked for this list.
-try {
-  var last = localStorage.getItem(SAVED + "center");
-  if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
-} catch (e) {}
-</script>
+function openCharts() {
+{% if single %}
+  location.replace("{{ single }}.html");
+{% else %}
+  // Reopen the last center used, unless the visitor asked for this list.
+  try {
+    var last = localStorage.getItem(SAVED + "center");
+    if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
+  } catch (e) {}
 {% endif %}
+}
+// The flyer comes first, once per visit, until the visitor ticks "Don't show again".
+var showFlyer = true;
+try { showFlyer = !localStorage.getItem(SAVED + "flyer") && !sessionStorage.getItem(SAVED + "flyer"); } catch (e) {}
+if (!showFlyer) openCharts();
+</script>
 </head>
 <body class="home">
+<header>
+  <div class="bar menu"><img class="logo" src="favicon.svg" alt=""><h1>{{ site_name }}</h1></div>
+</header>
 <main>
-<h1>{{ site_name }}</h1>
-<p>{% if not single %}Pick a center. {% endif %}Charts are FAA cycle {{ cycle }}, {{ start.strftime('%B') }} {{ start.day }} to {{ end.strftime('%B') }} {{ end.day }}, {{ end.year }}.</p>
-<ul>
+<div class="search">
+  <input id="search" type="search" placeholder="Find an airport{% if not single %} or center{% endif %}" aria-label="Find an airport{% if not single %} or center{% endif %}" autocomplete="off" spellcheck="false">
+  <div id="results" hidden></div>
+</div>
+<section class="picks" id="own" hidden>
+  <h2>Your centers</h2>
+  <div class="tiles" id="own-centers"></div>
+</section>
+<section class="picks" id="other">
+  <h2><span id="other-title">Pick a center</span><small>with number of airports<span id="last-note" hidden>. The last one you used is outlined.</span></small></h2>
+  <div class="tiles" id="other-centers">
 {% for id, name in centers.items() %}
-  <li><a href="{{ id }}.html"><b>{{ id }}</b> {{ name }} <small>{{ counts[id].airports }} airports</small></a></li>
+    <a class="go" href="{{ id }}.html" data-tile="{{ id }}"><b>{{ id }}</b><span>{{ name }}</span><em>Last used</em><small>{{ counts[id].airports }}</small></a>
 {% endfor %}
-</ul>
+  </div>
+</section>
 </main>
 {% include "footer.html" %}
+{% include "flyer.html" %}
+<script src="data/site.js"></script>
+<script src="shared.js"></script>
+<script src="index.js"></script>
 </body>
 </html>

@@ -76,6 +76,9 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 
 ## Change what it shows
 
+- `artcc_charts/static/flyer.webp` is the flyer that opens over the first page and heads the About
+  page. To change it, replace the file, and update its description and size in
+  `artcc_charts/templates/flyer-image.html`.
 - `overrides.csv` moves an airport to a different center.
 - `artcc_charts/config.py` lists the centers, single-center sites, chart types and check limits.
 - `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
@@ -97,8 +100,12 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
 | `artcc.default-codes` | `faa` or `icao` |
 | `artcc.center-order` | `code` or `name` |
+| `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
+| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
 | `artcc.colors` | `blue`, `dark` or `light` |
+| `artcc.text-size` | `smaller`, `normal` or `larger` |
 | `artcc.center` | The last center opened |
+| `artcc.flyer` | `hidden` once "Don't show again" is ticked |
 
 ## Test
 
