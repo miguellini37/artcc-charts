@@ -41,6 +41,8 @@ MANIFEST_KEY = "files"
 DIR_FD_CLEANUP = os.name != "nt" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") \
     and {os.open, os.unlink, os.rmdir} <= os.supports_dir_fd
 ATOMIC_SUMMARY = DIR_FD_CLEANUP and os.rename in os.supports_dir_fd
+# Files added by file browsers. Other names still block replacement.
+OS_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
 # build.json records the cycle and each center's counts. Once all files are in place,
@@ -60,7 +62,7 @@ def load_previous(out: Path) -> dict | None:
 
 
 def site_entries(folder: Path) -> set[str]:
-    """List all files and folders in a site, including empty folders."""
+    """List all files and folders in a site, including system metadata and empty folders."""
     entries = set()
     pending = [folder]
     while pending:
@@ -76,13 +78,18 @@ def site_entries(folder: Path) -> set[str]:
     return entries
 
 
+def disposable_entries(entries: set[str]) -> set[str]:
+    """Regular browser metadata files may be removed, but are never claimed as site output."""
+    return {name for name in entries if not name.endswith("/") and name.rsplit("/", 1)[-1] in OS_FILES}
+
+
 def mark_site_files(folder: Path, expected: set[str]) -> None:
     """Record only files this build wrote, never a file added while it was running."""
     try:
         actual = site_entries(folder)
     except ValueError as error:
         raise OSError(str(error)) from error
-    if actual != expected:
+    if disposable_entries(expected) or actual - disposable_entries(actual) != expected:
         raise OSError(f"{folder} changed while the site was being written")
     summary_path = folder / "build.json"
 
@@ -133,7 +140,8 @@ def mark_site_files(folder: Path, expected: set[str]) -> None:
 def is_dev_placeholder(folder: Path) -> bool:
     """Recognize the page the publish job writes when its dev preview fails."""
     try:
-        return site_entries(folder) == {"index.html"} and (folder / "index.html").read_text(
+        entries = site_entries(folder)
+        return entries - disposable_entries(entries) == {"index.html"} and (folder / "index.html").read_text(
             encoding="utf-8").strip() == (
                 "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment.")
     except (OSError, ValueError):
@@ -143,7 +151,7 @@ def is_dev_placeholder(folder: Path) -> bool:
 def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -> set[str] | None:
     """Recognize files written by older builds, which did not record a manifest."""
     # The publish job also stages only last-build.json as build.json before a new build.
-    if entries == {"build.json"}:
+    if entries - disposable_entries(entries) == {"build.json"}:
         return entries if summary is not None else None
     try:
         text = (folder / "data" / "site.js").read_text(encoding="utf-8")
@@ -219,6 +227,9 @@ def checked_site_entries(folder: Path) -> set[str] | None:
         entries = site_entries(folder)
     except (OSError, ValueError):
         return None
+    system = disposable_entries(entries)
+    if entries == system:
+        return entries
     try:
         summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
         if not isinstance(summary, dict) or not {"cycle", "centers"} <= summary.keys():
@@ -244,9 +255,9 @@ def checked_site_entries(folder: Path) -> set[str] | None:
             if dev_entries is not None:
                 allowed.add("dev/")
                 allowed.update(f"dev/{entry}" for entry in dev_entries)
-        return entries if entries <= allowed else None
+        return entries if entries <= allowed | system else None
     allowed = legacy_site_entries(folder, summary, entries)
-    return entries if allowed is not None and entries <= allowed else None
+    return entries if allowed is not None and entries <= allowed | system else None
 
 
 def is_safe_to_replace(folder: Path) -> bool:

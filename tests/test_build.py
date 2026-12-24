@@ -253,6 +253,36 @@ class CommandTest(unittest.TestCase):
             (folder / "data" / "site.js").write_text("window.SITE={")  # stopped during the write
             self.assertTrue(cli.is_safe_to_replace(folder))
 
+    def test_files_the_system_adds_do_not_stop_a_build(self):
+        """Looking into a site with Finder or Explorer leaves files behind, and the site can still be rebuilt."""
+        with tempfile.TemporaryDirectory() as name:
+            out = Path(name) / "site"
+            (out / "data").mkdir(parents=True)
+            (out / "build.json").write_text('{"cycle": "2612", "centers": {}}')
+            (out / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+            generated = cli.site_entries(out)
+            cli.mark_site_files(out, generated)
+            for added in (".DS_Store", "data/.DS_Store", "Thumbs.db", "desktop.ini"):
+                (out / added).write_text("")
+            self.assertTrue(cli.is_safe_to_replace(out))
+            self.assertEqual(cli.find_unsafe_folders(out), [])
+            # They are not listed as part of the site, and a real file beside them still counts.
+            cli.mark_site_files(out, generated)
+            self.assertNotIn(".DS_Store", (out / "build.json").read_text())
+            (out / "personal.txt").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(out))
+            alone = Path(name) / "empty"
+            alone.mkdir()
+            (alone / ".DS_Store").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(alone))
+            cli.remove_generated(alone)
+            self.assertFalse(alone.exists())
+            staged = Path(name) / "staged"
+            staged.mkdir()
+            (staged / "build.json").write_text('{"cycle":"2612","centers":{}}')
+            (staged / ".DS_Store").write_text("")
+            self.assertTrue(cli.is_safe_to_replace(staged))
+
     def test_added_files_in_generated_folders_are_not_deleted(self):
         """A site marker does not make later files in site, site.new or site.old disposable."""
         with tempfile.TemporaryDirectory() as name:
@@ -346,6 +376,7 @@ class CommandTest(unittest.TestCase):
             dev.mkdir()
             (dev / "index.html").write_text(
                 "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment.\n")
+            (dev / "Thumbs.db").write_text("")
             self.assertTrue(cli.is_safe_to_replace(folder))
             (dev / "personal.txt").write_text("keep")
             self.assertFalse(cli.is_safe_to_replace(folder))

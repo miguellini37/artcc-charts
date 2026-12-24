@@ -160,6 +160,7 @@ class DownloadTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             fetch.reject_wrong_file(index)
         self.assertFalse(index.exists())
+
     def get_many(self, count: int, path="file") -> list[bytes]:
         """Download new copies of the file one after another on one connection."""
         self.site.stays_open, self.site.zips = True, False

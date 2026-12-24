@@ -865,8 +865,10 @@
     if (!chart) {
       const message = `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`;
       closeChart(message);
+      // A phone shows no viewer, so the message goes above the list.
       if (phone.matches) byId("charts").prepend(make("p", "hint", message));
     } else if (phone.matches) {
+      // A chart opens in its own tab here, which browsers only allow after a tap. Show which one to tap.
       openChart = { center: CENTER, airport: airportId, chart };
       drawCharts();
       drawPins();
