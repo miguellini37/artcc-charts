@@ -36,6 +36,9 @@ from .render import write_site
 # The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_KEY = "files"
+# Files that macOS and Windows add on their own to a folder that someone has looked into. They are
+# nobody's work, so they do not make a folder one that must be kept, and they go when it is replaced.
+OS_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
 # build.json records the cycle and each center's counts. Once all files are in place,
@@ -55,13 +58,15 @@ def load_previous(out: Path) -> dict | None:
 
 
 def site_entries(folder: Path) -> set[str]:
-    """List all files and folders in a site, including empty folders."""
+    """List all files and folders in a site, including empty folders, but not what the system added."""
     entries = set()
     pending = [folder]
     while pending:
         for path in pending.pop().iterdir():
             if path.is_symlink() or not (path.is_file() or path.is_dir()):
                 raise ValueError("a site contains a link or special file")
+            if path.is_file() and path.name in OS_FILES:
+                continue
             name = path.relative_to(folder).as_posix()
             if path.is_dir():
                 entries.add(name + "/")
