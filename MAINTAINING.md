@@ -160,6 +160,7 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
 | `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
 | `the FAA index says the cycle ends ...` | The dates in the FAA's index do not add up, so the warning about expired charts could come too late |
+| `Could not read the summary of the site that is online` | The live site did not answer properly, so there was nothing to compare the new one with. Try later |
 | `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py` and `MAX_CSV_BYTES` in `parse.py` |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
@@ -168,6 +169,10 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
+
+If a new cycle starts and no run appears under Actions at all, GitHub may have paused the schedule,
+which it does after 60 days without activity in the repository. Open Actions, choose **Update and
+publish charts**, choose **Enable workflow**, then **Run workflow**.
 
 ## Words used in the code
 
