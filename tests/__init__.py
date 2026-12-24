@@ -4,6 +4,7 @@
     test_build.py        Cycle dates, reading FAA files, the checks and the build command
     test_fetch.py        Downloads, against a small web server on this machine
     test_offline.py      Offline copies (--offline)
+    test_report.py       The failure report that the publish workflow opens on GitHub
     test_single_site.py  The sites for one center, such as zdv/
     test_swap.py         Replacing the old site safely
 

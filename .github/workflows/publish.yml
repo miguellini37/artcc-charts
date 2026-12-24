@@ -1,4 +1,5 @@
-# Builds the site and puts it on GitHub Pages. It has two jobs: build, then deploy.
+# Builds the site and puts it on GitHub Pages. It has three jobs: build, deploy, then report,
+# which opens an issue if either of the others failed.
 #
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
@@ -40,6 +41,7 @@ jobs:
     outputs:
       built: ${{ steps.build.outputs.built }}
       summary: ${{ steps.build.outputs.summary }}
+      dev_failed: ${{ steps.build.outputs.dev_failed }}  # set by build-dev.sh
     steps:
       # The long codes pin each action to an exact version, and the comment says which one. To update
       # one, change both, here and in test.yml.
@@ -113,3 +115,25 @@ jobs:
             git commit -m "Publish FAA cycle $(python3 -c 'import json; print(json.load(open("last-build.json"))["cycle"])')"
             git push || { git pull --rebase && git push; }
           fi
+
+  # Tells the owner about a failure, and closes that report once the site is published again.
+  # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
+  report:
+    needs: [build, deploy]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash .github/report-update.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.build.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          DEV_FAILED: ${{ needs.build.outputs.dev_failed }}
+          STARTED_BY: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}

@@ -26,6 +26,7 @@ elif [ "${DEV_REQUIRED:-}" = true ]; then
   exit 1
 else
   echo "::warning::The dev branch did not build. Publishing the live site without it."
+  echo "dev_failed=true" >> "${GITHUB_OUTPUT:-/dev/null}" # so that publish.yml reports it
   # A short page in place of the dev copy, so that its address still says something.
   rm -rf site/dev && mkdir site/dev
   echo "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment." > site/dev/index.html

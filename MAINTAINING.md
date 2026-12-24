@@ -25,7 +25,7 @@ FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
 | `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
 | `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
 | `tests/` | Tests of the Python code | Python |
-| `.github/` | Publishing and testing on GitHub | YAML and shell |
+| `.github/` | Publishing, testing and failure reports on GitHub | YAML and shell |
 
 The larger files start with a list of their contents.
 
@@ -81,6 +81,9 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
   what changed in the FAA's data before you loosen a limit in `config.py`.
 
 ## If a build fails
+
+On GitHub, a failed run opens an issue named "The site update failed" with a link to its log
+(see `.github/report-update.sh`). The log shows one of these messages.
 
 | Message | Usual meaning |
 | --- | --- |
