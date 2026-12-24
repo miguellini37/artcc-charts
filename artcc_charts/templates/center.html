@@ -67,7 +67,7 @@
   {# The right side: the open chart. #}
   <section id="viewer" aria-label="Chart viewer"></section>
 </main>
-{# Turns a white chart dark, for the "Dark chart" button. style.css lays it over the PDF. It works on
+{# Turns a white chart dark, for the "Dark chart" button, in Chrome and Edge. style.css lays it over the PDF. It works on
    the picture of the browser's PDF viewer, because a page may not look inside a PDF from the FAA. #}
 <svg width="0" height="0" style="position: absolute" aria-hidden="true">
   <filter id="dark-chart" x="0" y="0" width="1" height="1" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
@@ -86,9 +86,7 @@
     <feMorphology operator="dilate" radius="12"/>
     <feComposite in2="dark-gray" operator="in" result="surround"/>
     <feComposite in="SourceGraphic" in2="surround" operator="in" result="kept"/>
-    {# 3. Only in Firefox, where app.js gives this a height: the viewer's toolbar, kept as it is. #}
-    <feOffset id="pdf-toolbar" in="SourceGraphic" x="0" y="0" width="100%" height="0" result="toolbar"/>
-    <feMerge><feMergeNode in="swapped"/><feMergeNode in="kept"/><feMergeNode in="toolbar"/></feMerge>
+    <feMerge><feMergeNode in="swapped"/><feMergeNode in="kept"/></feMerge>
   </filter>
 </svg>
 {% include "footer.html" %}

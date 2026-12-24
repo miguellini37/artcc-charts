@@ -373,15 +373,14 @@
     return chartTitle(pagesOf(center, airport, chart).length > 1 ? pageOf(chart.name).name : chart.name);
   };
 
-  // Dark charts, for every chart until switched off. The filter that does it is in templates/center.html.
+  // Dark charts, for every chart until switched off. The colors are changed in style.css.
   // Browsers that cannot show a PDF in the page have nothing to darken, so they get no button.
   const DARK_CHART_KEY = `${STORAGE_PREFIX}dark-charts`;
   const canDarken = navigator.pdfViewerEnabled !== false;
   let darkCharts = false; // kept here too, for browsers that block storage
-  // Which PDF viewer this is. style.css needs to know, and Firefox needs its toolbar's height in the filter.
+  // Which PDF viewer this is. style.css darkens each in its own way.
   const [browser] = [["firefox", /Firefox/], ["edge", /Edg\//], ["chrome", /Chrome/], ["other", /^/]].find(([, test]) => test.test(navigator.userAgent));
   byId("viewer").dataset.browser = browser;
-  if (browser === "firefox") byId("pdf-toolbar").setAttribute("height", 32);
 
   // Shows the open chart dark or as printed. The PDF stays loaded, with its zoom and position.
   function drawDarkChart() {
