@@ -99,6 +99,15 @@ class DownloadTest(unittest.TestCase):
         self.site.body, self.site.changed = b"new", REVISED
         self.assertEqual(self.get(), b"new")
 
+    def test_gives_up_on_a_file_that_is_far_too_large(self):
+        """A file past the size limit is refused, however small it was while zipped, and nothing is kept."""
+        for zips in (True, False):
+            with self.subTest(zips=zips), mock.patch.object(fetch, "MAX_BYTES", len(BODY) - 1):
+                self.site.zips = zips
+                with self.assertRaisesRegex(RuntimeError, "far larger"):
+                    self.get()
+                self.assertFalse(self.target.exists())
+
     def test_retries_a_download_cut_short(self):
         """An incomplete download is tried again, zipped or not."""
         for zips in (True, False):

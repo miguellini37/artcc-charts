@@ -31,8 +31,19 @@ from .cycle import parse_faa_date
 # For example, TYPE_ORDER["star"] is 1, and TYPE_BY_FAA_CODE["ODP"] is "dp".
 TYPE_ORDER = {code: index for index, (code, *_) in enumerate(CHART_TYPES)}
 TYPE_BY_FAA_CODE = {faa: code for code, _, _, faa_codes in CHART_TYPES for faa in faa_codes}
-# A plain PDF file name, with no folders or other characters.
-PDF_NAME = re.compile(r"[\w.-]+\.pdf", re.IGNORECASE)
+# A plain PDF file name, with no folders or other characters. ASCII keeps \w to letters, digits and _.
+PDF_NAME = re.compile(r"[\w.-]+\.pdf", re.IGNORECASE | re.ASCII)
+# An FAA identifier: capital letters and digits, such as DEN or 9V5.
+IDENT = re.compile(r"[A-Z0-9]{2,5}")
+# Characters that end a line or do not print. A build prints some FAA text, which must stay on its line.
+UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+MAX_TEXT = 200  # characters. The longest name in the index is under half of this
+MAX_CSV_BYTES = 200_000_000  # the FAA's airport file is about 10 MB
+
+
+def clean(text: str | None) -> str:
+    """Return FAA text as one line of ordinary characters, and not longer than a name can be."""
+    return UNPRINTABLE.sub(" ", text or "").strip()[:MAX_TEXT]
 
 
 @dataclass
@@ -91,12 +102,20 @@ def read_index(path: Path) -> ChartIndex:
     #   <state_code ID="CO"> <city_name ID="DENVER">
     #     <airport_name ID="DENVER INTL" apt_ident="DEN" icao_ident="KDEN">
     #       <record> <chart_code>IAP</chart_code> <chart_name>...</chart_name> <pdf_name>... </record>
+    # The index has never declared a document type. One could define text that grows without end
+    # when it is read, or that is taken from other files.
+    raw = path.read_bytes()
+    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+        raise RuntimeError("the FAA index declares a document type, which it should not have")
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as error:
         raise RuntimeError(f"the FAA's chart index cannot be read: {error}") from error
     # The FAA has changed the capitalization of these attributes before.
-    header = {key.lower(): value for key, value in root.attrib.items()}
+    header = {key.lower(): clean(value) for key, value in root.attrib.items()}
+    # The cycle becomes part of every chart's address.
+    if not re.fullmatch(r"\d{4}", header.get("cycle", "")):
+        raise RuntimeError("the FAA index does not name its cycle")
     airports: dict[str, Airport] = {}
     unknown: Counter = Counter()
 
@@ -104,15 +123,17 @@ def read_index(path: Path) -> ChartIndex:
         for city in state.iter("city_name"):
             for node in city.iter("airport_name"):
                 ident = node.get("apt_ident", "").strip()
-                if not ident:
+                # The identifier becomes part of links and a name in the data files, so refuse anything unusual.
+                if not IDENT.fullmatch(ident):
                     continue
+                icao = node.get("icao_ident", "").strip()
                 # setdefault adds to the airport already there if the FAA lists it twice.
                 airport = airports.setdefault(ident, Airport(
                     ident=ident,
-                    icao=node.get("icao_ident", "").strip(),
-                    name=node.get("ID", "").strip(),
-                    city=city.get("ID", "").strip(),
-                    state=state.get("ID", "").strip(),
+                    icao=icao if IDENT.fullmatch(icao) else "",
+                    name=clean(node.get("ID")),
+                    city=clean(city.get("ID")),
+                    state=clean(state.get("ID")),
                 ))
                 for record in node.iter("record"):
                     chart = _read_chart(record, unknown)
@@ -142,7 +163,7 @@ def _read_chart(record: ET.Element, unknown: Counter) -> Chart | None:
     """Turn one XML record into a chart, or None if the chart has been withdrawn."""
     def text(tag: str) -> str:
         """Return the text inside a tag, or an empty string if the tag is missing or empty."""
-        return (record.findtext(tag) or "").strip()
+        return clean(record.findtext(tag))
 
     pdf = text("pdf_name")
     # Withdrawn charts stay in the index for a cycle, without a real PDF.
@@ -165,13 +186,16 @@ def read_csv(zip_path: Path, file_name: str, columns: list[str]) -> list[dict[st
                        if n.rsplit("/", 1)[-1].upper() == file_name.upper()), None)
         if member is None:
             raise RuntimeError(f"{file_name} is missing from {zip_path.name}")
+        # The size is read from the zip's own list, before anything is unpacked.
+        if archive.getinfo(member).file_size > MAX_CSV_BYTES:
+            raise RuntimeError(f"{file_name} in {zip_path.name} is far larger than it has ever been")
         text = archive.read(member).decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
     # utf-8-sig above drops the invisible mark some files start with, which would spoil the first name.
     missing = set(columns) - set(reader.fieldnames or [])
     if missing:
         raise RuntimeError(f"{file_name} no longer has columns: {', '.join(sorted(missing))}")
-    return [{c: (row[c] or "").strip() for c in columns} for row in reader]
+    return [{c: clean(row[c]) for c in columns} for row in reader]
 
 
 def read_airports(zip_path: Path) -> tuple[dict[str, str], set[str]]:
