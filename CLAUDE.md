@@ -75,7 +75,7 @@ The same code makes four published sites (full, ZDV only, and a dev copy of each
 ## Conventions
 
 - The owner wants people to be able to maintain this code by hand. Every Python module, class, method and
-  function has at least a one-line docstring, tests included. Comment the other languages as generously,
+  function needs at least a one-line docstring, tests included. Comment the other languages as generously,
   and use `{# #}` in templates so that comments do not reach visitors.
 - Keep comments, MAINTAINING.md and BUILDING.md in step with the code. README.md is only for the site's visitors.
 - Use ZDV as the example and default ARTCC in documentation and options, unless told otherwise.
