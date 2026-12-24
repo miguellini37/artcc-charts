@@ -25,7 +25,6 @@
       <input id="search" type="search" placeholder="Find airport" aria-label="Find an airport{% if not single %} in any center{% endif %}" autocomplete="off" spellcheck="false">
       <div id="results" hidden></div>
     </div>
-    <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
   </div>
   <nav class="bar" aria-label="Airports">
 {% for a in main_airports %}
@@ -60,6 +59,7 @@
 <noscript><p class="hint">This site needs JavaScript.</p></noscript>
 <script src="data/site.js"></script>
 <script src="data/{{ center }}.js"></script>
+<script src="shared.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
