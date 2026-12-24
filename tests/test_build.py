@@ -66,6 +66,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(data.excluded, [("HNL", "ZHN")])
         self.assertEqual(data.unplaced, [("NWR", "")])
         self.assertEqual(data.unknown_types["XYZ"], 1)
+        self.assertEqual(parse.TYPE_BY_FAA_CODE["DAU"], "dp")  # the notes for RNAV departures
 
     def test_override_and_capital_cycle(self):
         """Overrides move an airport, and a capitalized 'Cycle' attribute still works."""

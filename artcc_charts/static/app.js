@@ -75,6 +75,9 @@
   const airportIn = (center, id) => Object.hasOwn(window.CHARTS[center] ?? {}, id) ? window.CHARTS[center][id] : undefined;
 
   // ---- Chart identity ----
+  // The notes for RNAV departures were of the type "dau" until December 2026. Pins, recent charts and links
+  // from before still say so. This gives the type to look under now.
+  const currentType = (type, name) => type === "dau" && /^RNAV[ -]DP[ -]AAUP/i.test(name) ? "dp" : type;
   // Departures and arrivals carry a revision number in their name (AALLE FOUR).
   // Leaving it out lets links and pins follow a chart into the next revision.
   // A few write it as a digit (DEVLN 1), or put a runway after it (TIN CITY FIVE RWY 17).
@@ -202,6 +205,7 @@
     ["VIS", "Charted visual approaches", /VISUAL/],
     ["ILS", "ILS, GLS, localizer and LDA", /^(HI-)?(ILS|LOC|LDA|GLS)/],
     ["VOR", "VOR, TACAN and NDB", /^(HI-)?(VOR|TACAN|NDB)/],
+    ["ILS", "", /^PRM AAUP/], // the notes for PRM approaches, listed with them. The first ILS line has the tooltip
     ["OTH", "Other approaches", /^/],
   ];
   // The order of the switches on the page.
@@ -225,6 +229,21 @@
   function saveKinds(list, isUsual) {
     if (isUsual) store.remove(APPROACH_KEY + airportId); else store.set(APPROACH_KEY + airportId, JSON.stringify(list));
     drawCharts();
+  }
+
+  // The runways in the name of an approach: ILS OR LOC RWY 16L gives 16L, and VISUAL RWY 28L/R gives 28L and 28R.
+  const runwaysOf = (name) => {
+    const [, number, sides] = name.match(/ RWYS? (\d+) ?([LCR](?:\/[LCR])*)?/) ?? [];
+    return !number ? [] : !sides ? [number] : sides.split("/").map((side) => number + side);
+  };
+  // Runways that only have approaches of kinds that are off, such as "RWY 13 (GPS)". Without this, it would
+  // look as if they had none. A runway without a letter, as in some visual approaches, stands for all sides.
+  function hiddenRunways(groups, shown) {
+    const kinds = {}; // by runway: the kinds it has
+    for (const [{ name }] of groups) for (const runway of runwaysOf(name)) (kinds[runway] ??= new Set()).add(kindOf(name));
+    const seen = shown.flatMap(([{ name }]) => runwaysOf(name));
+    return Object.keys(kinds).filter((runway) => !seen.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway))))
+      .sort().map((runway) => `RWY ${runway} (${KIND_ORDER.filter((kind) => kinds[runway].has(kind)).join(", ")})`);
   }
 
   // The approaches to show, and their switches. Up to MANY_APPROACHES are all shown, without switches.
@@ -324,6 +343,7 @@
     drawFilters();
     drawCharts();
     byId("list").scrollTop = 0;
+    announce(`${displayCode(CENTER, id)}, ${airport.name}, ${airport.charts.length} chart pages`);
     return true;
   }
 
@@ -373,6 +393,7 @@
     const words = make("div");
     const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
+    if (open) link.setAttribute("aria-current", "true");
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
     // The pin is for the page that is open, or else one that is pinned, or else the one that would open.
@@ -396,14 +417,21 @@
       if (switches) heading.append(switches);
       const boxes = make("div", "boxes");
       boxes.append(...shown.map((pages) => chartBox(pins, pages)));
-      return [heading, boxes];
+      // Only with the usual kinds. Someone who changed the switches here knows what they turned off.
+      const hidden = switches && !savedKinds() ? hiddenRunways(groups, shown) : [];
+      if (!hidden.length) return [heading, boxes];
+      return [heading, make("p", "off-note", `Switched off: ${hidden.join(", ")}`), boxes];
     }));
   }
 
   // ---- Chart viewer ----
+  // The FAA puts the minimums of a whole region in one PDF, some over 80 pages long. In the ones for takeoff
+  // minimums, most airports have a bookmark named after them, such as (DEN). This is the end of an address
+  // that opens the PDF there. Without such a bookmark, a viewer shows the first page as usual.
+  const bookmark = (airport, { type }) => type === "min" ? `#nameddest=(${airport})` : "";
   // Opens a chart: everything that a click on a chart, a pin or a page number does.
   function openInViewer(center, airport, chart) {
-    const url = SITE.base + encodeURIComponent(chart.pdf);
+    const url = SITE.base + encodeURIComponent(chart.pdf) + bookmark(airport, chart);
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
     if (phone.matches) window.open(url, "_blank", "noopener");
     openChart = { center, airport, chart };
@@ -414,6 +442,7 @@
     drawViewer(url);
     drawCharts();
     drawPins();
+    announce(`Opened ${chartTitle()}`);
   }
 
   // Empties the viewer, with a message about the chart that could not be shown.
@@ -473,14 +502,14 @@
       title.append(make("small", "", `Not changed for cycle ${SITE.cycle}. The dates printed on it are older.`));
     }
     const link = make("a", "at-faa", "Open at FAA");
-    link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) : url; // set in an offline copy
+    link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) + bookmark(airport, chart) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
     title.append(darkChartButton(), link);
     // The browser's own PDF viewer. The text inside only shows if it has none.
     const pdf = make("object");
     pdf.type = "application/pdf";
-    pdf.data = `${url}#navpanes=0`; // without the list of pages at the side, in Chrome and Edge
+    pdf.data = `${url}${url.includes("#") ? "&" : "#"}navpanes=0`; // without the list of pages at the side, in Chrome and Edge
     pdf.setAttribute("aria-label", chartTitle());
     pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
     const box = make("div", "pdf");
@@ -498,7 +527,8 @@
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
     // Skip damaged entries, so that one cannot stop the page.
     return Array.isArray(list) ? list.filter((p) => p && Object.hasOwn(SITE.centers, p.center)
-      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string") : [];
+      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string")
+      .map((p) => ({ ...p, type: currentType(p.type, p.name) })) : [];
   }
   // The name of a stored chart in this cycle, or as it was stored if the chart is gone or not loaded.
   const currentName = (center, airport, type, name) => findChart(airportIn(center, airport), type, name)?.name ?? name;
@@ -780,7 +810,8 @@
   function openFromLink() {
     let parts;
     try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
-    const [code, type, name] = parts;
+    const [code, linkedType, name] = parts;
+    const type = currentType(linkedType, name);
     if (!code) return;
     const airports = window.CHARTS[CENTER];
     // Accept an FAA identifier or an ICAO code. Keep an unknown one as it is, for the message.
@@ -813,6 +844,8 @@
     if (late) byId("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
   }
 
+  // "Skip to charts" at the top. A button, because a link would replace the airport in the address.
+  byId("skip").onclick = () => byId("list").focus();
   // The part after # changed, by a link, by hand or by Back and Forward.
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });

@@ -80,10 +80,10 @@ CENTER_FOR_OTHER_FAA_CODE = {
 CHART_TYPES = [
     ("iap", "Approaches", "APP", {"IAP"}),
     ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
-    ("dp", "Departures", "DEP", {"DP", "ODP"}),
+    ("dp", "Departures", "DEP", {"DP", "ODP", "DAU"}),  # DAU: the notes for RNAV departures, "RNAV DP AAUP"
     ("apd", "Diagram", "DIAG", {"APD"}),
     ("lah", "LAHSO", "LAHSO", {"LAH"}),
-    ("dau", "Other", "OTH", {"DAU"}),
+    ("dau", "Other", "OTH", set()),  # only for codes that are not listed here
     ("min", "Minimums", "MIN", {"MIN"}),
     ("hot", "Hot spots", "HOT", {"HOT"}),
 ]
