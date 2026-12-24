@@ -26,7 +26,7 @@ from pathlib import Path
 
 from . import offline
 from .checks import find_broken_charts, find_problems
-from .config import CENTERS, DEFAULT_CENTER
+from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER
 from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (sort_airports_into_centers, read_airports, read_airspace_classes, read_index, read_overrides)
@@ -39,11 +39,17 @@ ROOT = Path(__file__).resolve().parent.parent
 # build.json is written last, by render.py, so a folder that has one holds a finished site. It
 # records the cycle and the number of airports and charts in each center.
 def load_previous(out: Path) -> dict | None:
-    """Read the summary of the site already in the output folder, if there is one."""
+    """Read the summary of the site already in the output folder, if there is a usable one."""
     try:
-        return json.loads((out / "build.json").read_text(encoding="utf-8"))
+        summary = json.loads((out / "build.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
+    except ValueError:  # damaged
+        summary = None
+    if isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys():
+        return summary
+    print(f"Note: {out / 'build.json'} is damaged, so this build is not compared with the last one")
+    return None
 
 
 def is_safe_to_replace(folder: Path) -> bool:
@@ -188,12 +194,19 @@ def main() -> int:
         print(f"Note: unknown FAA chart type {code!r} on {count} charts, shown under Other")
     for ident, center in data.unplaced:
         print(f"Note: {ident} left out, no matching center (FAA says {center or 'nothing'})")
+    for ident in data.unused_overrides:
+        print(f"Note: overrides.csv moves {ident}, but the FAA lists no charts there. Use the FAA identifier, such as DEN")
     print(f"{len(data.excluded)} airports left out because they are not under an ARTCC")
 
     # ---- 4. Checks ----
     found = find_problems(data, cycle, previous)
     if not found and not args.offline:  # an offline copy downloads them all instead
-        found = [f"chart does not open: {name}" for name in find_broken_charts(data)]
+        broken = [f"chart does not open: {name}" for name in find_broken_charts(data)]
+        if len(broken) > len(data.centers) // CENTERS_PER_BROKEN_CHART:
+            found = broken
+        else:
+            for text in broken:
+                print(f"Note: {text!r}")  # !r keeps text from the FAA on one line of the log
     if found:
         print("FAILED checks:", *found, sep="\n  ", file=sys.stderr)
         print("The existing site was left as it is.", file=sys.stderr)

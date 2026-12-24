@@ -21,11 +21,20 @@ const make = (tag, className, text) => {
   return node;
 };
 
-// Storage can be switched off in the browser. The site then works without memory.
+// Storage can be full, or switched off in the browser. Then the site remembers things only until the page closes.
+const unsaved = new Map();
 const store = {
-  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch { /* not saved */ } },
-  remove(key) { try { localStorage.removeItem(key); } catch { /* nothing saved */ } },
+  get(key) {
+    if (unsaved.has(key)) return unsaved.get(key);
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, value); unsaved.delete(key); } catch { unsaved.set(key, value); }
+  },
+  remove(key) {
+    unsaved.delete(key);
+    try { localStorage.removeItem(key); } catch { /* nothing saved */ }
+  },
 };
 
 // Loads a data file by adding a <script> to the page, and waits for it: await loadScript("data/ZDV.js").
@@ -67,11 +76,14 @@ function setUpSearch(here) {
   const input = document.getElementById("search");
   const results = document.getElementById("results");
   const close = () => { input.value = ""; results.hidden = true; };
+  // Leaves out punctuation, so that OHARE finds O'HARE and SEATTLE TACOMA finds SEATTLE-TACOMA.
+  const plain = (text) => text.toUpperCase().replace(/['’.]/g, "").replace(/[^A-Z0-9]+/g, " ").trim();
+  let airports; // window.AIRPORTS with names for the parts, made at the first search
 
   // Centers whose code or name starts with what was typed. Only on the first page.
   function centerLinks(query) {
     if (here) return [];
-    return Object.entries(SITE.centers).filter(([id, name]) => id.startsWith(query) || name.toUpperCase().startsWith(query))
+    return Object.entries(SITE.centers).filter(([id, name]) => id.startsWith(query) || plain(name).startsWith(query))
       .map(([id, name]) => {
         const link = make("a");
         link.href = `${id}.html`;
@@ -80,18 +92,19 @@ function setUpSearch(here) {
       });
   }
 
-  // Airports that match, best first. query is in capitals, as all names in the FAA data are.
+  // Airports that match, best first, each as [rank, link].
   function airportLinks(query) {
+    airports ??= window.AIRPORTS.map(([id, icao, name, city, state, center, airspace]) =>
+      ({ id, icao, name, city, state, center, airspace, plainName: plain(name), plainCity: plain(city) }));
     // An exact identifier comes first wherever it is, then airports in this center.
     // How well an airport matches. Lower is better, and 9 means not at all.
-    const rank = ({ id, icao, name, city }) =>
+    const rank = ({ id, icao, plainName, plainCity }) =>
       id === query || icao === query ? 0 // the whole code
         : id.startsWith(query) || icao.startsWith(query) ? 1 // the start of a code
-          : city.startsWith(query) || name.startsWith(query) ? 2 // the start of the city or name
-            : `${city} ${name}`.includes(query) ? 3 // anywhere in them
+          : plainCity.startsWith(query) || plainName.startsWith(query) ? 2 // the start of the city or name
+            : `${plainCity} ${plainName}`.includes(query) ? 3 // anywhere in them
               : 9;
-    return window.AIRPORTS
-      .map(([id, icao, name, city, state, center, airspace]) => ({ id, icao, name, city, state, center, airspace }))
+    return airports
       .map((airport) => [rank(airport), airport]).filter(([r]) => r < 9)
       // Each line only decides when the ones before it are equal. r and s are the ranks of a and b.
       .sort(([r, a], [s, b]) =>
@@ -99,18 +112,18 @@ function setUpSearch(here) {
         || (a.center !== here) - (b.center !== here) // then airports in this center
         || r - s // then the better match
         || (a.airspace < b.airspace ? -1 : a.airspace > b.airspace ? 1 : 0)) // then Class B before C, D and E
-      .map(([, { id, icao, name, city, state, center, airspace }]) => {
+      .map(([r, { id, icao, name, city, state, center, airspace }]) => {
         const link = make("a");
         link.href = `${center}.html#${id}`;
         link.append(make("span", `class-${airspace.toLowerCase()}`, displayCode(center, id, icao)), ` ${name} `,
           make("small", "", [`${city}, ${state}`, icao && (displayCode(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
-        return link;
+        return [r, link];
       });
   }
 
   // Runs at every key press: finds the matches and shows the first 12.
   input.oninput = async () => {
-    const typed = () => input.value.trim().toUpperCase();
+    const typed = () => plain(input.value);
     const query = typed();
     if (!query) { results.hidden = true; return; }
     try { await loadScript("data/airports.js"); } catch {
@@ -120,16 +133,21 @@ function setUpSearch(here) {
     }
     // The visitor typed on while the airports were loading, and that key press shows its own results.
     if (query !== typed()) return;
-    const links = [...centerLinks(query), ...airportLinks(query)].slice(0, 12);
+    // An airport whose whole code was typed comes before the centers: DEN is the airport, not Denver Center.
+    const found = airportLinks(query);
+    const linksWhere = (test) => found.filter(([r]) => test(r)).map(([, link]) => link);
+    const links = [...linksWhere((r) => r === 0), ...centerLinks(query), ...linksWhere((r) => r > 0)].slice(0, 12);
     links[0]?.classList.add("selected");
     links.forEach((link) => { link.onclick = close; });
     results.replaceChildren(...links);
     if (!links.length) results.append(make("p", "", "No airport with charts matches."));
     results.hidden = false;
   };
+  // Back in the search box after a click elsewhere: show the results again.
+  input.onfocus = input.oninput;
   // Arrow keys move the highlight, Enter opens the highlighted result, and Escape clears the search.
   input.onkeydown = (event) => {
-    const links = [...results.querySelectorAll("a")];
+    const links = results.hidden ? [] : [...results.querySelectorAll("a")]; // hidden results cannot be opened
     const at = links.findIndex((a) => a.classList.contains("selected"));
     if (event.key === "Escape") close();
     else if (event.key === "Enter") links[at]?.click();

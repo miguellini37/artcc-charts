@@ -157,6 +157,8 @@ On GitHub, a failed run opens an issue named "The site update failed" with a lin
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
+| `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
+| `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
 

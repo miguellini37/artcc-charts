@@ -147,6 +147,24 @@ class ParseTest(unittest.TestCase):
             found = checks.find_problems(data, Cycle.at(NOW).next, {"centers": {"ZDV": {"charts": 100}}})
         self.assertEqual(len(found), 2)
 
+    def test_bad_files_are_clear(self):
+        """A damaged index and a badly written override end in a message, not in a Python error."""
+        files = sample.write(self.folder)
+        text = files["metafile"].read_text()
+        for wrong in (text[:len(text) // 2], text.replace("0901Z", "soon")):
+            files["metafile"].write_text(wrong)
+            with self.assertRaisesRegex(RuntimeError, "chart index"):
+                parse.read_index(files["metafile"])
+        moves = self.folder / "overrides.csv"
+        for wrong in ("DEN ZLC", "DEN,ZLC,why", ",ZLC", "DEN,"):
+            moves.write_text(wrong)
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, "overrides.csv"):
+                parse.read_overrides(moves)
+
+    def test_reports_overrides_that_match_nothing(self):
+        """An override written with the ICAO code has no effect, so it is named."""
+        self.assertEqual(load(sample.write(self.folder), {"DEN": "ZLC", "KCOS": "ZLC"}).unused_overrides, ["KCOS"])
+
 
 class CommandTest(unittest.TestCase):
     """The build command from start to finish."""
@@ -173,6 +191,14 @@ class CommandTest(unittest.TestCase):
             before = (out / "ZDV.html").read_text()
             self.assertEqual(run("--force", broken=["ZDV DEN"]), (1, True))
             self.assertEqual((out / "ZDV.html").read_text(), before)
+            # With enough centers, one chart that does not open is only noted.
+            with mock.patch.object(cli, "CENTERS_PER_BROKEN_CHART", 3):
+                self.assertEqual(run("--force", broken=["ZDV DEN"]), (0, True))
+                self.assertEqual(run("--force", broken=["ZDV DEN", "ZOB CLE"]), (1, True))
+            # A damaged summary does not stop later builds.
+            (out / "build.json").write_text('{"cycle": "26')
+            self.assertEqual(run(), (0, True))
+            self.assertEqual(run(), (0, False))
 
     def test_refuses_a_folder_with_other_files(self):
         """A folder this script did not write is left alone, and so are the ones beside it that a build uses."""
