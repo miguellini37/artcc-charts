@@ -23,6 +23,8 @@ flying or air traffic control.
 - **Pages.** Jump straight to a page of a chart that has several.
 - **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
 - **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
+- **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
+  It stays on for every chart until you switch it off. Printing is not affected.
 - **Current.** The site updates itself for each 28-day FAA cycle. The bottom of every page
   shows the cycle's dates, and a warning appears if the charts have expired.
 
