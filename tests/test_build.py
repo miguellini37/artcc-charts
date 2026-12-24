@@ -90,6 +90,27 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(sorted(set(index.airports) - {a[3] for a in sample.AIRPORTS}), ["ODD"])
         self.assertEqual([c.pdf for c in index.airports["ODD"].charts], ["GOOD.PDF"])
 
+    def test_text_from_the_faa_stays_on_one_line(self):
+        """Text from the FAA with a line break in it is read as one line."""
+        def edit(text):
+            return (text.replace('ID="DENVER INTL"', 'ID="DENVER&#10;INTL"')
+                    .replace("<chart_code>XYZ", "<chart_code>XYZ\nX")
+                    .replace("<chart_name>NEW KIND", "<chart_name>NEW\r\nKIND"))
+        files = sample.write(self.folder, index_edit=edit)
+        index = parse.read_index(files["metafile"])
+        den = index.airports["DEN"]
+        everything = [den.name, den.city, *index.unknown_types, *(c.name for c in den.charts)]
+        self.assertIn("DENVER INTL", everything)
+        for text in everything:
+            self.assertIsNone(re.search(r"[\r\n]", text), text)
+
+    def test_an_index_with_a_document_type_is_refused(self):
+        """An index that defines its own entities is not read at all."""
+        files = sample.write(self.folder, index_edit=lambda t: t.replace(
+            "<digital_tpp", '<!DOCTYPE digital_tpp [<!ENTITY a "aaaa">]>\n<digital_tpp', 1))
+        with self.assertRaisesRegex(RuntimeError, "document type"):
+            parse.read_index(files["metafile"])
+
     def test_pages_allow_only_their_own_scripts(self):
         """Every page names each script written inside it in its policy, and allows no others."""
         data = load(sample.write(self.folder))
