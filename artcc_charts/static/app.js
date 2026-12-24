@@ -293,8 +293,11 @@
     const pages = pagesOf(center, airport, chart);
     title.append(make("span", "", viewerTitle()));
     if (pages.length > 1) title.append(make("span", "page-label", "Page:"), pageLinks(center, airport, pages));
+    if (SITE.carried?.includes(chart[2])) {
+      title.append(make("small", "", `Not changed for cycle ${SITE.cycle}. The dates printed on it are older.`));
+    }
     const link = make("a", "at-faa", "Open at FAA");
-    link.href = url;
+    link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart[2]) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
     title.append(link);

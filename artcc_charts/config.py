@@ -34,6 +34,9 @@ CENTERS = {
     "ZTL": "Atlanta",
 }
 
+# Used wherever one center is needed and none is chosen.
+DEFAULT_CENTER = "ZDV"
+
 # Facilities the FAA lists apart from the ARTCCs. Their airports are left out.
 # To include one, move it into CENTERS.
 EXCLUDED_FACILITIES = {
@@ -75,3 +78,9 @@ MIN_CHARTS_PER_CENTER = 100
 MAX_UNPLACED_AIRPORTS = 10
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
 CHECK_WAITS = (10, 30)  # seconds to wait before asking again about charts that did not open
+MAX_MISSING_CHARTS = 10  # for an offline copy
+CORRECTION_AFTER = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
+
+# An offline copy downloads these every cycle. They cover many airports in one PDF, and
+# the FAA has changed some without marking them (hot spots and LAHSO in cycle 2613).
+UNMARKED_TYPES = {"min", "hot", "lah"}

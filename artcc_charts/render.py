@@ -9,6 +9,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
+from . import offline
 from .checks import summarize
 from .config import CENTERS, CHART_BASE, CHART_TYPES, SINGLE_CENTER_SITES, SITE_NAME, SITE_URL
 from .parse import SiteData
@@ -25,28 +26,32 @@ def _script(target: Path, statement: str, value) -> None:
     target.write_text(f"{statement}{text};\n", encoding="utf-8")
 
 
-def write_site(data: SiteData, out: Path) -> None:
+def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> None:
     """Write every page, script and data file of the site into a new folder.
 
     With only one center, the site is named after it and has no center menu. The full
-    site also gets a folder for each of the SINGLE_CENTER_SITES.
+    site also gets a folder for each of the SINGLE_CENTER_SITES, except in an offline
+    copy, where those folders would open their charts from the FAA.
     """
     centers = {center: CENTERS[center] for center in data.centers}
     single = next(iter(centers)) if len(centers) == 1 else None
-    extra_sites = SINGLE_CENTER_SITES if len(centers) == len(CENTERS) else []
+    extra_sites = SINGLE_CENTER_SITES if len(centers) == len(CENTERS) and not saved else []
     out.mkdir(parents=True)
     (out / "data").mkdir()
     for asset in (HERE / "static").iterdir():
         shutil.copy(asset, out / asset.name)
 
+    base = CHART_BASE.format(cycle=data.cycle)
+    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.carried} if saved else {}
     _script(out / "data" / "site.js", "window.SITE=", {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
-        "base": CHART_BASE.format(cycle=data.cycle),
+        "base": base,
         "types": {code: label for code, label, _, _ in CHART_TYPES},
         "short": {code: short for code, _, short, _ in CHART_TYPES},
         "centers": centers,
+        **local,
     })
     _script(out / "data" / "airports.js", "window.AIRPORTS=", [
         [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace]
@@ -57,7 +62,7 @@ def write_site(data: SiteData, out: Path) -> None:
                       trim_blocks=True, lstrip_blocks=True)
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
-              "start": data.start, "end": data.end}
+              "start": data.start, "end": data.end, "offline": bool(saved)}
     for center, airports in data.centers.items():
         _script(out / "data" / f"{center}.js",
                 f"(window.CHARTS=window.CHARTS||{{}}).{center}=", {
@@ -71,6 +76,8 @@ def write_site(data: SiteData, out: Path) -> None:
         (out / f"{center}.html").write_text(page, encoding="utf-8")
 
     summary = summarize(data)
+    if saved:
+        summary["offline"] = saved.summary
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
     (out / "index.html").write_text(index, encoding="utf-8")
     for name in ("about.html", "preferences.html"):
