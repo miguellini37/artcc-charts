@@ -35,10 +35,11 @@ on:
         type: boolean
         default: false
 
-# One publish at a time. A new one waits for the one before it to finish.
+# One publish at a time. The others wait in line. Without "queue: max" only one can wait, and
+# GitHub drops it when a newer one arrives.
 concurrency:
   group: publish
-  cancel-in-progress: false
+  queue: max
 
 # No job may do anything on GitHub unless it says so itself, below.
 permissions: {}
@@ -52,13 +53,17 @@ jobs:
     # What the later jobs need to know.
     outputs:
       built: ${{ steps.build.outputs.built }}
+      nothing_new: ${{ steps.build.outputs.nothing_new }}
+      site: ${{ steps.site.outputs.artifact-id }}
       summary: ${{ steps.build.outputs.summary }}
       cycle: ${{ steps.cycle.outputs.id }}
     steps:
       # The long codes pin each action to an exact version, and the comment says which one. To update
       # one, change both, everywhere it is used here and in test.yml.
+      # Uses the branch as it is now, because this run may have waited in line while it changed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.ref_name }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -89,11 +94,16 @@ jobs:
           if [ -f site/index.html ]; then
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
+          else
+            echo "nothing_new=true" >> "$GITHUB_OUTPUT"
           fi
+      # The pages job asks for this by its number, not its name, so nothing can take its place. The
+      # name has the number of the try in it, because "Re-run" would otherwise use a name twice.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: site
         if: steps.build.outputs.built == 'true'
         with:
-          name: live-site
+          name: live-site-${{ github.run_attempt }}
           path: site
           if-no-files-found: error
           retention-days: 1
@@ -104,9 +114,11 @@ jobs:
     needs: build
     if: needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10  # the live site waits for this, so not too long
     permissions:
       contents: read
+    outputs:
+      site: ${{ steps.site.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,8 +136,9 @@ jobs:
       - run: python -m unittest
       - run: python -m artcc_charts --force
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: site
         with:
-          name: dev-site
+          name: dev-site-${{ github.run_attempt }}
           path: site
           if-no-files-found: error
           retention-days: 1
@@ -143,21 +156,26 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: live-site
+          artifact-ids: ${{ needs.build.outputs.site }}
           path: site
+          merge-multiple: true  # straight into the folder, not in one named after the artifact
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.dev.result == 'success'
+        continue-on-error: true  # treated as a dev copy that did not build
         with:
-          name: dev-site
+          artifact-ids: ${{ needs.dev.outputs.site }}
           path: dev-site
+          merge-multiple: true
       - name: Add the dev copy
         id: join
         env:
           DEV: ${{ needs.dev.result }}
           DEV_REQUIRED: ${{ inputs.for_dev }}
         run: |
+          test -f site/index.html
           rm -rf site/dev
-          if [ "$DEV" = success ] && [ -f dev-site/index.html ]; then
+          # GitHub Pages refuses a site over 1 GB. Each copy is about 3 MB, so 100 is far too large.
+          if [ "$DEV" = success ] && [ -f dev-site/index.html ] && [ "$(du -sm dev-site | cut -f1)" -lt 100 ]; then
             mv dev-site site/dev
             echo "Dev copy added"
           elif [ "$DEV_REQUIRED" = true ]; then
@@ -207,7 +225,7 @@ jobs:
             git push || { git pull --rebase && git push; }
           fi
 
-  # Tells the owner about a failure, and closes that report once the site is published again.
+  # Tells the owner about a failure, and closes that report once it is over.
   # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
   report:
     needs: [build, dev, pages, deploy]
@@ -227,6 +245,7 @@ jobs:
           # Putting the two together counts as part of the build. It fails when dev had to build and did not.
           BUILD: ${{ needs.pages.result == 'failure' && 'failure' || needs.build.result }}
           DEPLOY: ${{ needs.deploy.result }}
+          NOTHING_NEW: ${{ needs.build.outputs.nothing_new }}
           DEV_FAILED: ${{ needs.pages.outputs.dev_failed }}
           STARTED_BY: ${{ github.event_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
