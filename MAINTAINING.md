@@ -62,12 +62,14 @@ workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder
 does not build, a change to `main` or a new cycle still updates the live site. The dev copy is
 marked at the bottom of each page, and saves its pins and preferences apart from the live site's.
 
-To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
+To make a change, branch from `dev` and open a pull request against `dev`. Do not commit straight to
+`dev` unless the site's owner agrees, and never to `main`. The owner merges the pull requests.
 
 ### Release dev to main
 
-1. Bring `main` into `dev`, so that the release holds only new work:
-   `git checkout dev && git pull && git merge origin/main && git push`
+1. Bring `main` into `dev`, so that the release holds only new work. Open a
+   [pull request from `main` to `dev`](https://github.com/mullaneywt/artcc-charts/compare/dev...main),
+   and merge it with **Create a merge commit**. Skip this if GitHub says there is nothing to compare.
 2. Try the changes on the dev copy.
 3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
    and list what changes for visitors.
@@ -75,9 +77,10 @@ To make a change, branch from `dev`, or commit to it, and open pull requests aga
    would make the next release conflict. Keep the `dev` branch.
 5. Check the live site once the publish run finishes.
 
-To undo a release, revert its merge commit on `main`, then bring `main` into `dev`.
+To undo a release, revert its merge commit on `main`, then bring `main` into `dev` as in step 1. Both go through pull requests.
 
-An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it too.
+An urgent fix can skip `dev`: branch from `main`, and open a pull request against `main` for the owner
+to merge. Then do step 1, so that `dev` has it too.
 
 ## Common changes
 
