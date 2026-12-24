@@ -66,6 +66,11 @@ function pickedCenters() {
 function setUpSearch(here) {
   const input = document.getElementById("search");
   const results = document.getElementById("results");
+  // The FAA does have charts for these places, so say why they are not found. A single-center site covers less.
+  const [only, ...more] = Object.keys(SITE.centers);
+  const nothingFound = more.length
+    ? "No airport with charts matches. Hawaii, Guam, American Samoa, Puerto Rico and the Virgin Islands are not on this site."
+    : `No airport with charts in ${only} matches.`;
   const close = () => { input.value = ""; results.hidden = true; };
 
   // Centers whose code or name starts with what was typed. Only on the first page.
@@ -80,16 +85,25 @@ function setUpSearch(here) {
       });
   }
 
+  // Leaves out the differences between how people and the FAA write a name: O'HARE and OHARE, ST. LOUIS and
+  // ST LOUIS, FORT WORTH and FT WORTH.
+  const simplify = (text) => text.replace(/['.]/g, "").replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\bFORT\b/g, "FT").replace(/\bSAINT\b/g, "ST").replace(/\bMOUNT\b/g, "MT").trim();
+
   // Airports that match, best first. query is in capitals, as all names in the FAA data are.
   function airportLinks(query) {
     // An exact identifier comes first wherever it is, then airports in this center.
     // How well an airport matches. Lower is better, and 9 means not at all.
+    const simpleQuery = simplify(query);
+    const nameRank = (city, name, words) =>
+      city.startsWith(words) || name.startsWith(words) ? 2 // the start of the city or name
+        : `${city} ${name}`.includes(words) ? 3 // anywhere in them
+          : 9;
     const rank = ({ id, icao, name, city }) =>
       id === query || icao === query ? 0 // the whole code
         : id.startsWith(query) || icao.startsWith(query) ? 1 // the start of a code
-          : city.startsWith(query) || name.startsWith(query) ? 2 // the start of the city or name
-            : `${city} ${name}`.includes(query) ? 3 // anywhere in them
-              : 9;
+          // As typed, or else in the simpler spelling. A query of only dots has no simpler spelling.
+          : Math.min(nameRank(city, name, query), simpleQuery ? nameRank(simplify(city), simplify(name), simpleQuery) : 9);
     return window.AIRPORTS
       .map(([id, icao, name, city, state, center, airspace]) => ({ id, icao, name, city, state, center, airspace }))
       .map((airport) => [rank(airport), airport]).filter(([r]) => r < 9)
@@ -124,7 +138,7 @@ function setUpSearch(here) {
     links[0]?.classList.add("selected");
     links.forEach((link) => { link.onclick = close; });
     results.replaceChildren(...links);
-    if (!links.length) results.append(make("p", "", "No airport with charts matches."));
+    if (!links.length) results.append(make("p", "", nothingFound));
     results.hidden = false;
   };
   // Arrow keys move the highlight, Enter opens the highlighted result, and Escape clears the search.
