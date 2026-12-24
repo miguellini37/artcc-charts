@@ -60,9 +60,11 @@ def _add_policy(page: str) -> str:
     faa = "{0.scheme}://{0.netloc}".format(urlsplit(CHART_BASE))
     policy = "; ".join([
         "default-src 'none'",
-        "script-src 'self' " + " ".join(f"'sha256-{value}'" for value in hashes),
-        "style-src 'self' 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
-        "img-src 'self' data:",
+        # file: is for a build opened from its folder, where browsers do not agree on what 'self' is.
+        # On the web it allows nothing, because a web page may not load files from a computer.
+        "script-src 'self' file: " + " ".join(f"'sha256-{value}'" for value in hashes),
+        "style-src 'self' file: 'unsafe-inline'",  # the dark chart filter in center.html has a style of its own
+        "img-src 'self' file: data:",
         f"object-src {faa}",  # the chart viewer. Some browsers count it as a frame
         f"frame-src {faa}",
         "base-uri 'none'",

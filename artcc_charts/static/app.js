@@ -82,7 +82,8 @@
   // AALLE FOUR (RNAV) becomes AALLE (RNAV). Other types of chart have no revision in their name.
   const nameWithoutRevision = (type, name) => type === "dp" || type === "star" ? name.replace(REVISION, "") : name;
   // The name as it appears in links: "ILS OR LOC RWY 16L" becomes ils-or-loc-rwy-16l.
-  const nameForLink = (type, name) => nameWithoutRevision(type, name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const linkText = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const nameForLink = (type, name) => linkText(nameWithoutRevision(type, name));
   // The end of a link: #DEN for an airport, or #DEN/iap/ils-or-loc-rwy-16l for a chart.
   const hashOf = (airport, chart) => `#${airport}` + (chart ? `/${chart.type}/${nameForLink(chart.type, chart.name)}` : "");
   // Finds a chart by its stored name: the exact name first, then any revision of it.
@@ -267,7 +268,7 @@
         present.filter((other) => (other === kind) !== on.includes(other)));
     }
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
-    // The open chart stays in the list while its kind is off, as after a link, a pin or a recent chart.
+    // The open chart stays in the list while its kind is off, as after a pin or a recent chart.
     const isOpen = (pages) => pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
     return { shown: groups.filter((pages) => on.includes(kindOf(pages[0].name)) || isOpen(pages)), switches };
   }
@@ -749,7 +750,9 @@
       return;
     }
     if (!type) return;
-    const chart = window.CHARTS[CENTER][airportId].charts.find((c) => c.type === type && nameForLink(c.type, c.name) === name);
+    const ofType = window.CHARTS[CENTER][airportId].charts.filter((c) => c.type === type);
+    // Older links to a few departures hold the whole name, revision and all (devln-1), so try that too.
+    const chart = ofType.find((c) => nameForLink(type, c.name) === name) ?? ofType.find((c) => linkText(c.name) === name);
     // Keep the linked chart in the list, also when another type is shown first.
     if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
     // On a phone a chart opens in its own tab, which browsers only allow after a click.
