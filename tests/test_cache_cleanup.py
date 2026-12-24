@@ -102,6 +102,21 @@ class CacheCleanupTest(unittest.TestCase):
         self.assertEqual((other / "09077IL7.PDF").read_text(), "keep")
         self.assertFalse((self.cycle / "moved" / "09077IL7.PDF").exists())
 
+    def test_linked_cycle_cannot_redirect_chart_cleanup(self):
+        """A cache cycle link cannot send cleanup into another directory."""
+        outside = self.root / "outside"
+        charts = outside / "charts"
+        charts.mkdir(parents=True)
+        (charts / "09077IL7.PDF").write_text("keep")
+        self.cache.mkdir()
+        try:
+            self.cycle.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        prune_chart_copies(self.cycle / "charts", {"09077IL7.PDF"})
+        prune_old_cycles(self.cache, set())
+        self.assertEqual((charts / "09077IL7.PDF").read_text(), "keep")
+
     def test_old_cycle_chart_parent_swap_cannot_delete_elsewhere(self):
         """Old-cycle pruning keeps a PDF outside the opened charts directory."""
         charts = self.make_cycle()

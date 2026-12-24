@@ -231,6 +231,82 @@ class InputGuardTest(unittest.TestCase):
             self.assertTrue(part.is_symlink())
             self.assertEqual({p.name for p in folder.iterdir()}, {"file", "file.part", "personal.txt"})
 
+    def test_linked_cache_parent_is_rejected_before_a_request(self):
+        """A cached file below a user link cannot supply metadata or receive a download."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            outside = folder / "outside"
+            outside.mkdir()
+            victim = outside / "file"
+            victim.write_bytes(b"external")
+            cache = folder / "cache"
+            cache.mkdir()
+            target = cache / "cycle" / "file"
+            try:
+                target.parent.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable")
+            with mock.patch.object(fetch, "_open") as opened, \
+                    self.assertRaisesRegex(RuntimeError, "unsafe cache folder"):
+                fetch.download("https://example.invalid/file", target, quiet=True)
+            opened.assert_not_called()
+            self.assertEqual(victim.read_bytes(), b"external")
+
+    def test_cache_parent_swap_cannot_redirect_a_download_or_304(self):
+        """A directory replaced by a link during the request stays outside every cache operation."""
+        class Response(io.BytesIO):
+            headers = {"Content-Length": str(len(BODY))}
+
+        for not_modified in (False, True):
+            with self.subTest(not_modified=not_modified), tempfile.TemporaryDirectory() as name:
+                folder = Path(name)
+                outside = folder / "outside"
+                outside.mkdir()
+                victim = outside / "file"
+                victim.write_bytes(b"external")
+                target = folder / "cache" / "cycle" / "file"
+                target.parent.mkdir(parents=True)
+                moved = folder / "moved"
+                if not_modified:
+                    target.write_bytes(b"cached")
+
+                def swap_parent(*args, **kwargs):
+                    target.parent.rename(moved)
+                    target.parent.symlink_to(outside, target_is_directory=True)
+                    if not_modified:
+                        raise urllib.error.HTTPError(args[0], 304, "Not Modified", {}, None)
+                    return Response(BODY)
+
+                with mock.patch.object(fetch, "_open", side_effect=swap_parent):
+                    self.assertEqual(fetch.download("https://example.invalid/file", target, quiet=True), target)
+                self.assertEqual(victim.read_bytes(), b"external")
+                self.assertEqual((moved / "file").read_bytes(), b"cached" if not_modified else BODY)
+                self.assertEqual({p.name for p in moved.iterdir()}, {"file"})
+
+    def test_cache_parent_swap_cannot_redirect_invalid_file_deletion(self):
+        """Rejecting a damaged cache file cannot delete a file beyond a swapped parent."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            outside = folder / "outside"
+            outside.mkdir()
+            victim = outside / "bad.zip"
+            victim.write_bytes(b"external")
+            target = folder / "cache" / "cycle" / "bad.zip"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"bad cache")
+            moved = folder / "moved"
+
+            def swap_parent(_):
+                target.parent.rename(moved)
+                target.parent.symlink_to(outside, target_is_directory=True)
+                return False
+
+            with mock.patch.object(fetch.zipfile, "is_zipfile", side_effect=swap_parent), \
+                    self.assertRaisesRegex(RuntimeError, "FAA sent something else"):
+                fetch.reject_wrong_file(target)
+            self.assertEqual(victim.read_bytes(), b"external")
+            self.assertFalse((moved / "bad.zip").exists())
+
     def test_cached_link_is_rejected_before_and_after_a_304(self):
         """A conditional response cannot bless a link at the cached target path."""
         with tempfile.TemporaryDirectory() as name:

@@ -44,7 +44,21 @@ class SwapTest(unittest.TestCase):
     def block(self, *sources: Path, times=99):
         """Make renaming these folders fail, as Windows does while a file in them is open."""
         # Keep the real rename, and count down how many more times each folder should fail.
-        real, left = Path.rename, {source: times for source in sources}
+        left = {source: times for source in sources}
+        if cli.ATOMIC_SUMMARY:
+            real = os.rename
+
+            def rename(source, target, **kwargs):
+                """Fail for a blocked source, and otherwise rename it."""
+                for path in left:
+                    if source == path.name and left[path] > 0:
+                        left[path] -= 1
+                        raise PermissionError(13, "in use", str(path))
+                return real(source, target, **kwargs)
+
+            return mock.patch.object(cli.os, "rename", rename)
+
+        real = Path.rename
 
         def rename(source, target):
             """Fail for a blocked folder, and otherwise rename it."""
@@ -54,22 +68,187 @@ class SwapTest(unittest.TestCase):
             return real(source, target)
         return mock.patch.object(Path, "rename", rename)
 
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP, "descriptor-relative cleanup is unavailable")
+    def test_cleanup_rejects_a_linked_site_ancestor(self):
+        """A swapped ancestor cannot redirect cleanup into another site."""
+        parent = self.out.parent / "work"
+        site = parent / "site.old"
+        self.make(site, "2612")
+        outside = self.out.parent / "outside"
+        external = outside / "site.old"
+        self.make(external, "2613")
+        entries = cli.checked_site_entries(site)
+        parent.rename(self.out.parent / "holding")
+        parent.symlink_to(outside, target_is_directory=True)
+
+        with self.assertRaises(OSError):
+            cli.remove_generated(site, entries)
+        self.assertEqual((external / "build.json").read_text(),
+                         '{"cycle":"2613","centers":{"ZDV":{}},"offline":{}}')
+        self.assertEqual((external / "charts" / "A.PDF").read_text(), "2613")
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP, "descriptor-relative cleanup is unavailable")
+    def test_cleanup_final_rmdir_rejects_a_linked_ancestor(self):
+        """The final directory removal uses the held parent, not a replaced path."""
+        parent = self.out.parent / "work"
+        site = parent / "site.old"
+        self.make(site, "2612")
+        entries = cli.checked_site_entries(site)
+        outside = self.out.parent / "outside"
+        external = outside / "site.old"
+        external.mkdir(parents=True)
+        real_open = cli._open_site_dir
+
+        def swap_before_parent_open(folder):
+            if folder == parent:
+                parent.rename(self.out.parent / "holding")
+                parent.symlink_to(outside, target_is_directory=True)
+            return real_open(folder)
+
+        with mock.patch.object(cli, "_open_site_dir", side_effect=swap_before_parent_open):
+            with self.assertRaises(OSError):
+                cli.remove_generated(site, entries)
+        self.assertTrue(external.is_dir())
+
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_manifest_rejects_a_linked_site_ancestor(self):
+        """A swapped ancestor cannot redirect the manifest write."""
+        parent = self.out.parent / "work"
+        site = parent / "site.new"
+        self.make(site, "2612")
+        outside = self.out.parent / "outside"
+        external = outside / "site.new"
+        self.make(external, "2613")
+        expected = cli.site_entries(site)
+        real_entries = cli.site_entries
+
+        def swap_after_scan(folder):
+            entries = real_entries(folder)
+            if folder == site:
+                parent.rename(self.out.parent / "holding")
+                parent.symlink_to(outside, target_is_directory=True)
+            return entries
+
+        with mock.patch.object(cli, "site_entries", side_effect=swap_after_scan):
+            with self.assertRaises(OSError):
+                cli.mark_site_files(site, expected)
+        self.assertNotIn("files", cli.load_previous(external))
+        self.assertEqual((external / "charts" / "A.PDF").read_text(), "2613")
+
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_rename_rejects_a_linked_site_ancestor(self):
+        """A swapped ancestor cannot move an external directory during site replacement."""
+        parent = self.out.parent / "work"
+        site = parent / "site.old"
+        self.make(site, "2612")
+        outside = self.out.parent / "outside"
+        external = outside / "site.old"
+        self.make(external, "2613")
+        parent.rename(self.out.parent / "holding")
+        parent.symlink_to(outside, target_is_directory=True)
+
+        with self.assertRaises(OSError):
+            cli.rename(site, parent / "site")
+        self.assertTrue(external.is_dir())
+        self.assertFalse((outside / "site").exists())
+
     def test_replaces_the_old_site(self):
         """Nothing is left over after a normal swap."""
         self.assertFalse(cli.replace_site(self.new, self.out))
         self.assertEqual(self.cycle(), "2613")
         self.assertFalse(self.old.exists() or self.new.exists())
 
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_substituted_staged_site_is_quarantined_and_old_site_restored(self):
+        """A final link swapped into site.new cannot become the published site."""
+        outside = self.out.parent / "outside"
+        self.make(outside, "2614")
+        parked = self.out.parent / "parked"
+        real_rename = os.rename
+
+        def substitute(source, target, **kwargs):
+            if source == self.new.name and target == self.out.name:
+                real_rename(self.new, parked)
+                self.new.symlink_to(outside, target_is_directory=True)
+            return real_rename(source, target, **kwargs)
+
+        with mock.patch.object(cli.os, "rename", side_effect=substitute), \
+                self.assertRaisesRegex(OSError, "staged site changed"):
+            cli.replace_site(self.new, self.out)
+        self.assertFalse(self.out.is_symlink())
+        self.assertEqual(self.cycle(), "2612")
+        self.assertFalse(self.old.exists())
+        self.assertEqual(cli.load_previous(parked)["cycle"], "2613")
+        self.assertEqual(cli.load_previous(outside)["cycle"], "2614")
+        quarantines = list(self.out.parent.glob(f".{self.out.name}.rejected-*"))
+        self.assertEqual(len(quarantines), 1)
+        self.assertTrue((quarantines[0] / "entry").is_symlink())
+        self.assertEqual((quarantines[0] / "entry").resolve(), outside.resolve())
+
+    def test_portable_swap_rejects_a_staged_site_link(self):
+        """The path-based fallback also stops before deleting the old site."""
+        outside = self.out.parent / "outside"
+        self.make(outside, "2614")
+        parked = self.out.parent / "parked"
+        real_rename = Path.rename
+
+        def substitute(source, target):
+            if source == self.new and target == self.out:
+                real_rename(self.new, parked)
+                try:
+                    self.new.symlink_to(outside, target_is_directory=True)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks are unavailable")
+            return real_rename(source, target)
+
+        with mock.patch.object(cli, "ATOMIC_SUMMARY", False), \
+                mock.patch.object(Path, "rename", substitute), \
+                self.assertRaisesRegex(OSError, "staged site changed"):
+            cli.replace_site(self.new, self.out)
+        self.assertEqual(self.cycle(), "2612")
+        self.assertFalse(self.out.is_symlink())
+        self.assertFalse(self.old.exists())
+        self.assertEqual(cli.load_previous(outside)["cycle"], "2614")
+        quarantines = list(self.out.parent.glob(f".{self.out.name}.rejected-*"))
+        self.assertEqual(len(quarantines), 1)
+        self.assertTrue((quarantines[0] / "entry").is_symlink())
+
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_failed_rollback_keeps_the_old_site(self):
+        """An unavailable restore fails the build while keeping the backup intact."""
+        outside = self.out.parent / "outside"
+        self.make(outside, "2614")
+        parked = self.out.parent / "parked"
+        real_rename = os.rename
+
+        def substitute_then_block_restore(source, target, **kwargs):
+            if source == self.new.name and target == self.out.name:
+                real_rename(self.new, parked)
+                self.new.symlink_to(outside, target_is_directory=True)
+            if source == self.old.name and target == self.out.name:
+                raise PermissionError(13, "in use")
+            return real_rename(source, target, **kwargs)
+
+        with mock.patch.object(cli.os, "rename", side_effect=substitute_then_block_restore), \
+                self.assertRaisesRegex(OSError, "rollback failed"):
+            cli.replace_site(self.new, self.out)
+        self.assertFalse(self.out.exists() or self.out.is_symlink())
+        self.assertEqual(cli.load_previous(self.old)["cycle"], "2612")
+        self.assertEqual(cli.load_previous(outside)["cycle"], "2614")
+        quarantines = list(self.out.parent.glob(f".{self.out.name}.rejected-*"))
+        self.assertEqual(len(quarantines), 1)
+        self.assertTrue((quarantines[0] / "entry").is_symlink())
+
     def test_file_added_just_before_old_site_rename_is_kept(self):
         """A last-moment addition to the live site aborts and restores that site."""
-        real = cli.rename
+        real = os.rename
 
-        def add_then_rename(source, target):
-            if source == self.out and target == self.old:
+        def add_then_rename(source, target, **kwargs):
+            if source in (self.out, self.out.name) and target in (self.old, self.old.name):
                 (self.out / "personal.txt").write_text("keep")
-            real(source, target)
+            real(source, target, **kwargs)
 
-        with mock.patch.object(cli, "rename", side_effect=add_then_rename), self.assertRaises(OSError):
+        with mock.patch.object(cli.os, "rename", side_effect=add_then_rename), self.assertRaises(OSError):
             cli.replace_site(self.new, self.out)
         self.assertEqual(self.cycle(), "2612")
         self.assertEqual((self.out / "personal.txt").read_text(), "keep")

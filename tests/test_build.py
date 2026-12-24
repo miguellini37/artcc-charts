@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -187,6 +188,122 @@ class ParseTest(unittest.TestCase):
 
 class CommandTest(unittest.TestCase):
     """The build command from start to finish."""
+
+    def test_build_creates_missing_output_parents(self):
+        """An output under new nested directories can still be built."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            files = sample.write(root / "cache" / "2612")
+            out = root / "new" / "nested" / "site"
+            argv = ["x", "--out", str(out), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+            self.assertTrue((out / "build.json").is_file())
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_offline_build_uses_source_paths_from_before_site_chdir(self):
+        """A relative saved chart still names the original source during site writes."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            files = sample.write(root / "cache" / "2612")
+            source = root / "seed" / "A.PDF"
+            source.parent.mkdir()
+            source.write_text("saved chart")
+            relative_source = Path(os.path.relpath(source, Path.cwd()))
+            saved = cli.offline.SavedCharts({"A.PDF": relative_source}, [], [], 1)
+            out = root / "offline"
+            argv = ["x", "--offline", "--out", str(out), "--cache", str(root / "cache")]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli.offline, "collect_charts", return_value=saved), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
+                self.assertEqual(cli.main(), 0)
+            self.assertEqual((out / "charts" / "A.PDF").read_text(), "saved chart")
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_render_stays_in_open_parent_after_ancestor_swap(self):
+        """Replacing the output parent during rendering cannot overwrite an external site."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            parent = root / "work"
+            parent.mkdir()
+            outside = root / "outside"
+            external = outside / "site.new"
+            (external / "data").mkdir(parents=True)
+            sentinel = external / "build.json"
+            sentinel.write_text("PRIVATE")
+            files = sample.write(root / "cache" / "2612")
+            out = parent / "site"
+            original_cwd = Path.cwd()
+            real_copy = render.shutil.copy
+            swapped = False
+
+            def copy_then_swap(source, target):
+                nonlocal swapped
+                result = real_copy(source, target)
+                if not swapped:
+                    swapped = True
+                    parent.rename(root / "holding")
+                    parent.symlink_to(outside, target_is_directory=True)
+                return result
+
+            argv = ["x", "--out", str(out), "--cache", str(root / "cache"), "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                    mock.patch.object(render.shutil, "copy", side_effect=copy_then_swap):
+                self.assertEqual(cli.main(), 1)
+            self.assertTrue(swapped)
+            self.assertEqual(sentinel.read_text(), "PRIVATE")
+            self.assertTrue((root / "holding" / "site.new" / "build.json").is_file())
+            self.assertEqual(Path.cwd(), original_cwd)
+
+    @unittest.skipUnless(cli.DIR_FD_CLEANUP and hasattr(os, "fchdir"),
+                         "descriptor-relative site writes are unavailable")
+    def test_render_stays_in_open_site_after_site_swap(self):
+        """Replacing site.new during rendering cannot overwrite an external site."""
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            parent = root / "work"
+            parent.mkdir()
+            outside = root / "outside"
+            external = outside / "site.new"
+            (external / "data").mkdir(parents=True)
+            sentinel = external / "build.json"
+            sentinel.write_text("PRIVATE")
+            files = sample.write(root / "cache" / "2612")
+            new = parent / "site.new"
+            original_cwd = Path.cwd()
+            real_copy = render.shutil.copy
+            swapped = False
+
+            def copy_then_swap(source, target):
+                nonlocal swapped
+                result = real_copy(source, target)
+                if not swapped:
+                    swapped = True
+                    new.rename(parent / "holding_new")
+                    new.symlink_to(external, target_is_directory=True)
+                return result
+
+            argv = ["x", "--out", str(parent / "site"), "--cache", str(root / "cache"),
+                    "--centers", "ZOB,ZDV,ZAN"]
+            with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
+                    mock.patch.object(cli, "fetch_cycle", return_value=files), \
+                    mock.patch.object(cli, "find_broken_charts", return_value=[]), \
+                    mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1), \
+                    mock.patch.object(render.shutil, "copy", side_effect=copy_then_swap):
+                self.assertEqual(cli.main(), 1)
+            self.assertTrue(swapped)
+            self.assertEqual(sentinel.read_text(), "PRIVATE")
+            self.assertTrue((parent / "holding_new" / "build.json").is_file())
+            self.assertEqual(Path.cwd(), original_cwd)
 
     def test_build_then_skip_then_keep_old_site_on_failure(self):
         """A repeat run does nothing, and a failed build leaves the old site alone."""

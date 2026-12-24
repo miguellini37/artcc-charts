@@ -73,12 +73,14 @@ def _add_policy(page: str) -> str:
     return page.replace(POLICY_MARK, policy)
 
 
-def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> set[str]:
+def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None,
+               *, already_created: bool = False) -> set[str]:
     """Write the site and return the relative names of the entries written.
 
     With only one center, the site is named after it and has no center menu. The full
     site also gets a folder for each of the SINGLE_CENTER_SITES, except in an offline
-    copy, where those folders would open their charts from the FAA.
+    copy, where those folders would open their charts from the FAA. The command passes
+    already_created when it has opened the top-level output directory itself.
     """
     # Code and name of each center in this site, and its code alone if it is the only one.
     centers = {center: CENTERS[center] for center in data.centers}
@@ -86,7 +88,8 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # Only a build of every center gets the extra sites. This is also what ends the recursion at the
     # bottom, because the extra sites have one center each.
     extra_sites = SINGLE_CENTER_SITES if len(centers) == len(CENTERS) and not saved else []
-    out.mkdir(parents=True)
+    if not already_created:
+        out.mkdir(parents=True)
     (out / "data").mkdir()
     written = {"data/"}
     for asset in (HERE / "static").iterdir():

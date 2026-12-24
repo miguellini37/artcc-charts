@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 import stat
@@ -21,16 +22,26 @@ def _open_dir(path: Path) -> int | None:
     """Open every directory component without following a link in the cache path."""
     if not SAFE_CACHE_CLEANUP:
         return None
-    # Some systems make /var an alias for /private/var. Resolve once, then hold
-    # descriptors for the resulting path so later link changes cannot redirect it.
-    absolute = Path(os.path.realpath(os.path.abspath(path)))
+    absolute = Path(os.path.abspath(path))
     try:
         fd = os.open(absolute.anchor, _FLAGS)
     except OSError:
         return None
     try:
         for part in absolute.parts[1:]:
-            next_fd = os.open(part, _FLAGS, dir_fd=fd)
+            try:
+                next_fd = os.open(part, _FLAGS, dir_fd=fd)
+            except OSError as error:
+                if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                    raise
+                # A system-owned link in a system-owned directory may be an alias such
+                # as /var. A link inside a writable cache must never redirect cleanup.
+                link = os.stat(part, dir_fd=fd, follow_symlinks=False)
+                parent = os.fstat(fd)
+                if not stat.S_ISLNK(link.st_mode) or link.st_uid != 0 or parent.st_uid != 0 \
+                        or parent.st_mode & 0o022:
+                    raise
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
             os.close(fd)
             fd = next_fd
         return fd

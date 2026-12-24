@@ -17,12 +17,15 @@ moment of the swap). Whatever goes wrong, one complete site is left.
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import secrets
+import stat
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import offline
@@ -39,8 +42,71 @@ from .render import write_site
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_KEY = "files"
 DIR_FD_CLEANUP = os.name != "nt" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") \
-    and {os.open, os.unlink, os.rmdir} <= os.supports_dir_fd
+    and {os.open, os.stat, os.mkdir, os.unlink, os.rmdir} <= os.supports_dir_fd
 ATOMIC_SUMMARY = DIR_FD_CLEANUP and os.rename in os.supports_dir_fd
+
+
+def _open_site_dir(folder: Path, create: bool = False) -> int:
+    """Open every component of a site directory without following a writable link."""
+    absolute = Path(os.path.abspath(folder))
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(absolute.anchor, flags)
+    try:
+        for part in absolute.parts[1:]:
+            try:
+                next_fd = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(part, flags, dir_fd=fd)
+            except OSError as error:
+                if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                    raise
+                # A system-owned alias such as /var cannot be replaced by a regular user.
+                link = os.stat(part, dir_fd=fd, follow_symlinks=False)
+                parent = os.fstat(fd)
+                if not stat.S_ISLNK(link.st_mode) or link.st_uid != 0 or parent.st_uid != 0 \
+                        or parent.st_mode & 0o022:
+                    raise
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+@contextmanager
+def _site_write_location(new: Path):
+    """Keep site writes in the opened new directory if its path is replaced."""
+    if not DIR_FD_CLEANUP or not hasattr(os, "fchdir"):
+        yield new, False
+        return
+    parent_fd = _open_site_dir(new.parent, create=True)
+    try:
+        os.mkdir(new.name, dir_fd=parent_fd)
+        site_fd = os.open(new.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        try:
+            previous_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fchdir(site_fd)
+                yield Path("."), True
+            finally:
+                try:
+                    os.fchdir(previous_fd)
+                finally:
+                    os.close(previous_fd)
+        finally:
+            os.close(site_fd)
+    finally:
+        os.close(parent_fd)
+
+
 # Files added by file browsers. Other names still block replacement.
 OS_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
@@ -100,7 +166,7 @@ def mark_site_files(folder: Path, expected: set[str]) -> None:
         return json.dumps(summary, indent=2) + "\n"
 
     if ATOMIC_SUMMARY:
-        root_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        root_fd = _open_site_dir(folder)
         temporary = None
         try:
             try:
@@ -274,7 +340,7 @@ def remove_generated(folder: Path, entries: set[str] | None = None) -> None:
     if not folder.exists():
         return
 
-    root_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW) if DIR_FD_CLEANUP else None
+    root_fd = _open_site_dir(folder) if DIR_FD_CLEANUP else None
 
     def plain_parents(name: str) -> None:
         """Check ancestors on systems without descriptor-relative operations."""
@@ -321,10 +387,22 @@ def remove_generated(folder: Path, entries: set[str] | None = None) -> None:
                     remove_one(name, directory)
                 except FileNotFoundError:
                     pass
+        if root_fd is None:
+            folder.rmdir()
+        else:
+            parent_fd = _open_site_dir(folder.parent)
+            try:
+                current = os.stat(folder.name, dir_fd=parent_fd, follow_symlinks=False)
+                opened = os.fstat(root_fd)
+                if not stat.S_ISDIR(current.st_mode) or (current.st_dev, current.st_ino) != (
+                        opened.st_dev, opened.st_ino):
+                    raise OSError(f"{folder} changed while removing generated files")
+                os.rmdir(folder.name, dir_fd=parent_fd)
+            finally:
+                os.close(parent_fd)
     finally:
         if root_fd is not None:
             os.close(root_fd)
-    folder.rmdir()
 
 
 def find_unsafe_folders(out: Path) -> list[Path]:
@@ -345,7 +423,19 @@ def rename(source: Path, target: Path) -> None:
     # Seconds to wait after each failed try. None marks the last try, which gives up.
     for wait in (0.5, 1, 2, None):
         try:
-            source.rename(target)
+            if ATOMIC_SUMMARY:
+                source_fd = _open_site_dir(source.parent)
+                try:
+                    target_fd = source_fd if source.parent == target.parent else _open_site_dir(target.parent)
+                    try:
+                        os.rename(source.name, target.name, src_dir_fd=source_fd, dst_dir_fd=target_fd)
+                    finally:
+                        if target_fd != source_fd:
+                            os.close(target_fd)
+                finally:
+                    os.close(source_fd)
+            else:
+                source.rename(target)
             return
         except PermissionError:
             if wait is None:
@@ -356,31 +446,117 @@ def rename(source: Path, target: Path) -> None:
 def replace_site(new: Path, out: Path) -> bool:
     """Swap in the new site. Return true if added files kept the old folder from being removed."""
     old = out.with_name(out.name + ".old")
-    if checked_site_entries(new) is None:
-        raise OSError(f"{new} contains files this script did not write")
-    old_entries = checked_site_entries(old)
-    out_entries = checked_site_entries(out)
-    if old_entries is None or out_entries is None:
-        raise OSError("an output folder now contains files this script did not write")
-    remove_generated(old, old_entries)
-    if out.exists():
-        # Only while the site itself is in place, because this could be the last good copy.
-        rename(out, old)
-        # A file may have arrived in the old site between the last check and its rename.
-        if checked_site_entries(old) is None:
-            rename(old, out)
-            raise OSError(f"{out} changed while the site was being replaced")
+    parent_fd = _open_site_dir(out.parent) if ATOMIC_SUMMARY else None
+    new_fd = None
+
+    def same_directory(name: str) -> bool:
+        """Check the staged directory against the descriptor held since validation."""
+        try:
+            found = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return False
+        expected = os.fstat(new_fd)
+        return stat.S_ISDIR(found.st_mode) and (found.st_dev, found.st_ino) == (
+            expected.st_dev, expected.st_ino)
+
+    def move(source: Path, target: Path) -> None:
+        """Keep every rename in the same parent directory used for the identity check."""
+        if parent_fd is None:
+            rename(source, target)
+            return
+        for wait in (0.5, 1, 2, None):
+            try:
+                os.rename(source.name, target.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+                return
+            except PermissionError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
+
+    def quarantine_unexpected() -> None:
+        """Move a substituted output entry aside without following it or discarding it."""
+        if parent_fd is None:
+            if not (out.exists() or out.is_symlink()):
+                return
+            for _ in range(10):
+                quarantine = out.with_name(f".{out.name}.rejected-{secrets.token_hex(8)}")
+                try:
+                    quarantine.mkdir()
+                except FileExistsError:
+                    continue
+                out.rename(quarantine / "entry")
+                return
+            raise OSError("could not reserve a quarantine directory")
+        try:
+            os.stat(out.name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        for _ in range(10):
+            quarantine = f".{out.name}.rejected-{secrets.token_hex(8)}"
+            try:
+                os.mkdir(quarantine, 0o700, dir_fd=parent_fd)
+            except FileExistsError:
+                continue
+            break
+        else:
+            raise OSError("could not reserve a quarantine directory")
+        quarantine_fd = os.open(quarantine, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                dir_fd=parent_fd)
+        try:
+            try:
+                os.rename(out.name, "entry", src_dir_fd=parent_fd, dst_dir_fd=quarantine_fd)
+            except FileNotFoundError:
+                os.rmdir(quarantine, dir_fd=parent_fd)
+        finally:
+            os.close(quarantine_fd)
+
     try:
-        rename(new, out)
-    except OSError:
-        restore_interrupted_swap(out)
-        raise
-    try:
-        remove_generated(old, out_entries)
-    except OSError:
-        # The new site is already in place. Leave a newly added file in the backup.
-        return True
-    return False
+        if parent_fd is not None:
+            new_fd = os.open(new.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                             dir_fd=parent_fd)
+        if checked_site_entries(new) is None:
+            raise OSError(f"{new} contains files this script did not write")
+        if new_fd is not None and not same_directory(new.name):
+            raise OSError("staged site changed during validation")
+        old_entries = checked_site_entries(old)
+        out_entries = checked_site_entries(out)
+        if old_entries is None or out_entries is None:
+            raise OSError("an output folder now contains files this script did not write")
+        remove_generated(old, old_entries)
+        moved_old = False
+        if out.exists():
+            # Only while the site itself is in place, because this could be the last good copy.
+            move(out, old)
+            moved_old = True
+            # A file may have arrived in the old site between the last check and its rename.
+            if checked_site_entries(old) is None:
+                move(old, out)
+                raise OSError(f"{out} changed while the site was being replaced")
+        try:
+            move(new, out)
+        except OSError:
+            if moved_old:
+                move(old, out)
+            raise
+        if (new_fd is not None and not same_directory(out.name)) or (new_fd is None and out.is_symlink()):
+            try:
+                quarantine_unexpected()
+                if moved_old:
+                    move(old, out)
+            except OSError as error:
+                raise OSError("staged site changed; rollback failed and the old site was kept") from error
+            raise OSError("staged site changed during replacement")
+        try:
+            remove_generated(old, out_entries)
+        except OSError:
+            # The new site is already in place. Leave a newly added file in the backup.
+            return True
+        return False
+    finally:
+        if new_fd is not None:
+            os.close(new_fd)
+        if parent_fd is not None:
+            os.close(parent_fd)
 
 
 def main() -> int:
@@ -410,6 +586,7 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown center: {', '.join(sorted(unknown))}")
     args.out = args.out.resolve()
+    args.cache = Path(os.path.abspath(args.cache))
     blocked = find_unsafe_folders(args.out)
     if blocked:
         parser.error(f"{', '.join(map(str, blocked))} holds files that this script did not write, and building "
@@ -496,10 +673,13 @@ def main() -> int:
         if blocked := find_unsafe_folders(args.out):
             raise OSError(f"{', '.join(map(str, blocked))} now contains files this script did not write")
         remove_generated(new)
-        expected = write_site(data, new, saved)
         if saved:
-            expected.update(offline.copy_charts_into_site(saved, new))
-        mark_site_files(new, expected)
+            saved.files = {name: Path(os.path.abspath(source)) for name, source in saved.files.items()}
+        with _site_write_location(new) as (write_path, already_created):
+            expected = write_site(data, write_path, saved, already_created=already_created)
+            if saved:
+                expected.update(offline.copy_charts_into_site(saved, write_path))
+            mark_site_files(write_path, expected)
         # A file may have been added to an old site while this build was running.
         if blocked := find_unsafe_folders(args.out):
             raise OSError(f"{', '.join(map(str, blocked))} now contains files this script did not write")
