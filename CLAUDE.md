@@ -34,7 +34,7 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 - `main` is the live site, and a push to it publishes. `dev` reaches it through a release pull request,
   which the owner approves and which must be a merge commit, not a squash.
 - `publish.yml` on `main` publishes everything, including the dev copy (`dev.yml` only starts it). A
-  change to `publish.yml` or `report-update.sh` on `dev` has no effect until it is released.
+  change to `publish.yml` or the scripts in `.github/` on `dev` has no effect until it is released.
 - In `publish.yml`, the dev branch builds in its own job so that unreleased code cannot touch the live
   site. Keep it that way.
 
@@ -42,8 +42,8 @@ changing anything. [BUILDING.md](BUILDING.md) covers the build options and offli
 
 `__main__.py` runs `fetch.py` → `parse.py` → `checks.py` → `render.py`. The new site is written to
 `site.new/` and swapped in only when complete, so a failed download or check leaves the old site up.
-`build.json` is written last and marks a folder as a finished site. `last-build.json` in the repository
-is the copy for the site that is online. The publish workflow commits it, so do not edit it by hand.
+`build.json` is written last and marks a folder as a finished site. The next build compares itself with
+it. Do not edit or rely on `last-build.json`: only the publish workflow uses it, and it is being retired.
 
 `offline.py` runs only with `--offline`. The live site never uses it.
 
