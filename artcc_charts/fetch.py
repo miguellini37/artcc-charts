@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from base64 import b64encode
 from contextlib import contextmanager
 from email.utils import formatdate, parsedate_to_datetime
@@ -42,17 +43,19 @@ class NotAtFAA(RuntimeError):
     """The FAA has no file at this address."""
 
 
-class _KeepsHttps(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect, except one that leaves https for an address anyone on the way could answer."""
+class _StaysAtFAA(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to the same server, or to another FAA one over https."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         """Refuse the redirect, or leave it to the standard library."""
-        if req.full_url.lower().startswith("https:") and not newurl.lower().startswith("https:"):
-            raise urllib.error.HTTPError(req.full_url, code, "redirect away from https refused", headers, fp)
+        old, new = urlsplit(req.full_url), urlsplit(newurl)
+        same_server = (old.scheme, old.netloc) == (new.scheme, new.netloc)
+        if not same_server and not (new.scheme == "https" and (new.hostname or "").endswith(".faa.gov")):
+            raise urllib.error.HTTPError(req.full_url, code, f"redirected away from the FAA, to {newurl!r}", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_opener = urllib.request.build_opener(_KeepsHttps)
+_opener = urllib.request.build_opener(_StaysAtFAA)
 
 
 def _open(url: str, method: str = "GET", **headers: str):
@@ -176,7 +179,8 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
             if not quiet:
                 print(f"Downloaded {url}")
             return target
-        except (OSError, EOFError, http.client.HTTPException) as error:
+        # The last two: a size or date that makes no sense, and damaged zipped data.
+        except (OSError, EOFError, http.client.HTTPException, ValueError, zlib.error) as error:
             # Any answer but 200 arrives here as an error, also the harmless 304.
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
@@ -218,6 +222,9 @@ def reject_wrong_file(path: Path) -> None:
     else:
         with open(path, "rb") as file:
             good = b"<digital_tpp" in file.read(1000)
+            # The end must be there too. The FAA could post a file that is cut short.
+            file.seek(max(0, path.stat().st_size - 1000))
+            good = good and b"</digital_tpp>" in file.read()
     if not good:
         path.unlink()
         raise RuntimeError(f"the FAA sent something else in place of {path.name}. Run this again later.")
@@ -244,5 +251,5 @@ def is_pdf(url: str) -> bool:
     try:
         with _open(url, "HEAD") as response:
             return response.status == 200 and "pdf" in response.headers.get("Content-Type", "").lower()
-    except (OSError, http.client.HTTPException):
+    except (OSError, http.client.HTTPException, ValueError):  # the last: a name that cannot be an address
         return False
