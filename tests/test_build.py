@@ -171,8 +171,10 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.glob("Z*.html")), ["ZAN.html", "ZDV.html", "ZOB.html"])
             self.assertEqual(run(), (0, False))
             before = (out / "ZDV.html").read_text()
-            self.assertEqual(run("--force", broken=["ZDV DEN"]), (1, True))
+            self.assertEqual(run("--force", broken=["ZDV DEN", "ZDV COS", "ZOB CLE", "ZAN ANC"]), (1, True))
             self.assertEqual((out / "ZDV.html").read_text(), before)
+            # One chart that the FAA lists but does not have is no reason to hold back a cycle.
+            self.assertEqual(run("--force", broken=["ZDV DEN"]), (0, True))
 
     def test_refuses_a_folder_with_other_files(self):
         """A folder this script did not write is left alone, and so are the ones beside it that a build uses."""

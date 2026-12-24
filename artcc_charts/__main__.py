@@ -26,7 +26,7 @@ from pathlib import Path
 
 from . import offline
 from .checks import find_broken_charts, find_problems
-from .config import CENTERS, DEFAULT_CENTER
+from .config import CENTERS, DEFAULT_CENTER, MAX_BROKEN_SAMPLES
 from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (sort_airports_into_centers, read_airports, read_airspace_classes, read_index, read_overrides)
@@ -193,7 +193,14 @@ def main() -> int:
     # ---- 4. Checks ----
     found = find_problems(data, cycle, previous)
     if not found and not args.offline:  # an offline copy downloads them all instead
-        found = [f"chart does not open: {name}" for name in find_broken_charts(data)]
+        broken = find_broken_charts(data)
+        # The FAA lists a chart now and then whose PDF is not there. That must not hold back a whole
+        # cycle, so a few are only noted. Moved or renamed files make nearly every sample fail.
+        if len(broken) > MAX_BROKEN_SAMPLES:
+            found = [f"chart does not open: {name}" for name in broken]
+        else:
+            for name in broken:
+                print(f"Note: chart does not open at the FAA: {name}")
     if found:
         print("FAILED checks:", *found, sep="\n  ", file=sys.stderr)
         print("The existing site was left as it is.", file=sys.stderr)
