@@ -208,7 +208,7 @@
     ["VIS", "Charted visual approaches", /VISUAL/],
     ["ILS", "ILS, localizer and LDA", /^(HI-)?(ILS|LOC|LDA)/],
     ["VOR", "VOR, TACAN and NDB", /^(HI-)?(VOR|TACAN|NDB)/],
-    ["ILS", "", /^PRM AAUP/], // the notes for PRM approaches, listed with them. The tooltip is in the line above
+    ["ILS", "", /^PRM AAUP/], // the notes for PRM approaches, listed with them. The first ILS line has the tooltip
     ["OTH", "Other approaches", /^/],
   ];
   // The order of the switches on the page.
@@ -246,10 +246,10 @@
   };
   // Runways that only have approaches of kinds that are off, such as "RWY 13 (GPS)". Without this, it would
   // look as if they had none. A runway without a letter, as in some visual approaches, stands for all sides.
-  function hiddenRunways(groups, on) {
+  function hiddenRunways(groups, shown) {
     const kinds = {}; // by runway: the kinds it has
     for (const [{ name }] of groups) for (const runway of runwaysOf(name)) (kinds[runway] ??= new Set()).add(kindOf(name));
-    const seen = Object.keys(kinds).filter((runway) => [...kinds[runway]].some((kind) => on.includes(kind)));
+    const seen = shown.flatMap(([{ name }]) => runwaysOf(name));
     return Object.keys(kinds).filter((runway) => !seen.some((other) => other === runway || (/\d$/.test(runway) && other.startsWith(runway))))
       .sort().map((runway) => `RWY ${runway} (${KIND_ORDER.filter((kind) => kinds[runway].has(kind)).join(", ")})`);
   }
@@ -293,9 +293,7 @@
         present.filter((other) => (other === kind) !== on.includes(other)));
     }
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
-    // Only with the usual kinds. Someone who changed the switches here knows what they turned off.
-    const hidden = saved ? [] : hiddenRunways(groups, on);
-    return { shown: groups.filter(([{ name }]) => on.includes(kindOf(name))), switches, hidden };
+    return { shown: groups.filter(([{ name }]) => on.includes(kindOf(name))), switches };
   }
 
   // ---- Current page state ----
@@ -394,19 +392,21 @@
       const groups = groupPages(charts.filter((c) => c.type === type));
       // Leave out types that the airport does not have, or that are filtered out.
       if (!groups.length || (only !== "all" && only !== type)) return [];
-      const { shown, switches, hidden } = type === "iap" ? pickApproaches(groups) : { shown: groups };
+      const { shown, switches } = type === "iap" ? pickApproaches(groups) : { shown: groups };
       const heading = make("div", `kind t-${type}`);
       heading.append(make("h2", "", label), make("small", "", switches ? `${shown.length}/${groups.length}` : groups.length));
       if (switches) heading.append(switches);
       const boxes = make("div", "boxes");
       boxes.append(...shown.map((pages) => chartBox(pins, pages)));
-      if (!hidden?.length) return [heading, boxes];
+      // Only with the usual kinds. Someone who changed the switches here knows what they turned off.
+      const hidden = switches && !savedKinds() ? hiddenRunways(groups, shown) : [];
+      if (!hidden.length) return [heading, boxes];
       return [heading, make("p", "off-note", `Switched off: ${hidden.join(", ")}`), boxes];
     }));
   }
 
   // ---- Chart viewer ----
-  // The FAA puts the minimums of a whole region in one PDF of up to 50 pages or so. In the ones for takeoff
+  // The FAA puts the minimums of a whole region in one PDF, some over 80 pages long. In the ones for takeoff
   // minimums, most airports have a bookmark named after them, such as (DEN). This is the end of an address
   // that opens the PDF there. Without such a bookmark, a viewer shows the first page as usual.
   const bookmark = (airport, { type }) => type === "min" ? `#nameddest=(${airport})` : "";
