@@ -26,7 +26,7 @@ import urllib.request
 import zipfile
 import zlib
 from base64 import b64encode
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -216,9 +216,13 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
         partial = None
         written_file = None
         try:
-            with open_url(url, **headers) as response:
-                with tempfile.NamedTemporaryFile(mode="w+b", prefix=f".{target.name}.", suffix=".part",
-                                                 dir=target.parent, delete=False) as file:
+            # Keep the temporary descriptor open through the identity check. If its path is
+            # replaced, the original inode cannot be reused while that descriptor is open.
+            with ExitStack() as opened:
+                with open_url(url, **headers) as response:
+                    file = opened.enter_context(tempfile.NamedTemporaryFile(
+                        mode="w+b", prefix=f".{target.name}.", suffix=".part",
+                        dir=target.parent, delete=False))
                     partial = Path(file.name)
                     changed = _save(response, file)
                     file.flush()
@@ -231,13 +235,15 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
                         elif os.utime in os.supports_follow_symlinks:
                             os.utime(partial, (changed, changed), follow_symlinks=False)
                     written_file = os.fstat(file.fileno())
-            if not _same_file(cached, _cache_stat(target)):
-                raise OSError("cached file changed during download")
-            current_temp = _cache_stat(partial)
-            if current_temp is None or (written_file.st_dev, written_file.st_ino) != (
-                    current_temp.st_dev, current_temp.st_ino):
-                raise OSError("temporary file changed during download")
-            partial.replace(target)
+                if not _same_file(cached, _cache_stat(target)):
+                    raise OSError("cached file changed during download")
+                current_temp = _cache_stat(partial)
+                if current_temp is None or (written_file.st_dev, written_file.st_ino) != (
+                        current_temp.st_dev, current_temp.st_ino):
+                    raise OSError("temporary file changed during download")
+                if os.name == "nt":
+                    file.close()  # Windows cannot replace a file while this handle is open.
+                partial.replace(target)
             if not quiet:
                 print(f"Downloaded {url}")
             return target
