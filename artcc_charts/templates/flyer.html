@@ -1,3 +1,6 @@
+{# The flyer that opens over the first page, with "Don't show again". index.html decides whether to
+   show it (showFlyer) and what happens after it is closed (openCharts). The picture is in
+   flyer-image.html. #}
 <dialog id="flyer" aria-label="What this site can do">
   <button id="flyer-close" title="Close" aria-label="Close">×</button>
   <div class="page" tabindex="0">
@@ -13,14 +16,14 @@ if (showFlyer) {
   var flyer = document.getElementById("flyer");
   document.getElementById("flyer-hide").onchange = function () {
     try {
-      if (this.checked) localStorage.setItem(SAVED + "flyer", "hidden");
-      else localStorage.removeItem(SAVED + "flyer");
+      if (this.checked) localStorage.setItem(STORAGE_PREFIX + "flyer", "hidden");
+      else localStorage.removeItem(STORAGE_PREFIX + "flyer");
     } catch (e) {}
   };
   document.getElementById("flyer-close").onclick = function () { flyer.close(); };
   flyer.onclick = function (event) { if (event.target === flyer) flyer.close(); }; // a click outside it
   flyer.onclose = openCharts;
   flyer.showModal();
-  try { sessionStorage.setItem(SAVED + "flyer", "seen"); } catch (e) {}
+  try { sessionStorage.setItem(STORAGE_PREFIX + "flyer", "seen"); } catch (e) {}
 }
 </script>

@@ -1,0 +1,176 @@
+# Maintaining the site by hand
+
+This is for anyone who changes the code directly. It says where things are, how to try a
+change, what to be careful with, and how changes are released. [BUILDING.md](BUILDING.md) covers
+building and publishing, and the [README](README.md) is for the site's visitors. Examples use ZDV.
+
+## How it fits together
+
+There is no server and no database. A Python script turns FAA files into a folder of web pages, and
+the pages do the rest in the visitor's browser.
+
+```
+FAA files  ->  fetch.py  ->  parse.py  ->  checks.py  ->  render.py  ->  site/
+               download      sort by       stop if it     fill in the    ZDV.html
+               to cache/     center        looks wrong    templates      data/ZDV.js ...
+```
+
+| Folder or file | Holds | Language |
+| --- | --- | --- |
+| `artcc_charts/config.py` | Settings: centers, chart types, limits | Python |
+| `artcc_charts/*.py` | The build. `__main__.py` runs the steps in order | Python |
+| `artcc_charts/templates/` | The fixed parts of each page | HTML with Jinja |
+| `artcc_charts/static/style.css` | All colors, sizes and layout | CSS |
+| `artcc_charts/static/app.js` | Everything that happens on a center's page | JavaScript |
+| `artcc_charts/static/shared.js` | Search, storage and airport codes | JavaScript |
+| `artcc_charts/static/index.js`, `preferences.js` | The first page and the Preferences page | JavaScript |
+| `tests/` | Tests of the Python code | Python |
+| `.github/` | Publishing, testing and failure reports on GitHub | YAML and shell |
+
+The larger files start with a list of their contents.
+
+## Try a change
+
+1. Start from `dev`: `git checkout dev && git pull && git checkout -b my-change`
+2. Edit the files.
+3. Run `python -m unittest`. The tests use made-up data and need no network. GitHub also runs
+   them on every pull request.
+4. Build one center: `python -m artcc_charts --centers ZDV --force`. The first build of a
+   cycle downloads about 10 MB from the FAA.
+5. Open `site/index.html` in a browser. Build and reload after each edit. With one center you see
+   the ZDV version of the site. Leave out `--centers ZDV` to see the full one.
+6. Commit, and open a pull request against `dev`.
+
+The tests do not cover the browser code. After changing JavaScript, HTML or CSS, click through a page
+yourself: open an airport and a chart, pin it, search, and reload. Press F12 and look
+at the Console tab, where a JavaScript error shows its file and line.
+
+## Branches and sites
+
+| Site | Address | Updated when |
+| --- | --- | --- |
+| Full site, every ARTCC | <https://mullaneywt.github.io/artcc-charts/> | `main` changes, or a new FAA cycle starts |
+| ZDV only | <https://mullaneywt.github.io/artcc-charts/zdv/> | The same |
+| Dev copy of the full site | <https://mullaneywt.github.io/artcc-charts/dev/> | `dev` changes too |
+| Dev copy of the ZDV site | <https://mullaneywt.github.io/artcc-charts/dev/zdv/> | `dev` changes too |
+
+- `main` is the live full site and the live ZDV site.
+- `dev` is where changes go first. It has its own copy of both.
+
+Pushing to either one updates its sites in a few minutes. Every publish is done by the
+workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder. If `dev`
+does not build, the live site still updates. The dev copy is marked at the bottom of each
+page, and saves its pins and preferences apart from the live site's.
+
+To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
+
+### Release dev to main
+
+1. Bring `main` into `dev`, so that the release holds only new work:
+   `git checkout dev && git pull && git merge origin/main && git push`
+2. Try the changes on the dev copy.
+3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
+   and list what changes for visitors.
+4. The site's owner approves it, and it is merged with **Create a merge commit**. Squashing
+   would make the next release conflict. Keep the `dev` branch.
+5. Check the live site once the publish run finishes.
+
+To undo a release, revert its merge commit on `main`, then bring `main` into `dev`.
+
+An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it too.
+
+## Common changes
+
+| To change | Edit |
+| --- | --- |
+| A color | `static/style.css`, under "Color schemes". Check Blue, Dark and Light |
+| A size or spacing | `static/style.css`. Change the first number in `calc(...)`, and check all three text sizes |
+| Text on the About page | `templates/about.html` |
+| Text on the first page | `templates/index.html`, and `static/index.js` for "Your centers" and similar headings |
+| The name of a chart type, or their order | `CHART_TYPES` in `config.py` |
+| Which center an airport is under | `overrides.csv` |
+| Add a site for one center | `SINGLE_CENTER_SITES` in `config.py` |
+| How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
+| How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
+| How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
+| Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
+| How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
+| How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
+| Add a preference | Follow the steps at the top of `static/preferences.js` |
+| How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
+| Add a color scheme | `static/style.css` and `templates/preferences.html` |
+| The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
+| When the site checks for a new cycle | `schedule` in `.github/workflows/publish.yml` |
+
+Paths that start with `static/` or `templates/` are inside `artcc_charts/`, as is `config.py`.
+The flyer picture also shows some of these numbers, such as the 12 hours and the eight recent charts.
+
+## Be careful with
+
+- **Anything saved in visitors' browsers.** Renaming a `localStorage` key, or changing what it holds,
+  loses people's pins and preferences. They are all listed below. The codes in `CHART_TYPES`, `CENTERS`
+  and `APPROACH_KINDS` are saved too.
+- **Names used in two places.** The `id` and `data-` names in the templates are looked up in the
+  JavaScript, and class names in the CSS. Search the whole project before you rename one.
+- **The data files.** `render.py` writes lists that the JavaScript reads by position, such as
+  `[type, name, PDF]`. Change both sides together.
+- **Failed checks.** When a build says `FAILED checks`, the site that is up stays as it is. Find out
+  what changed in the FAA's data before you loosen a limit in `config.py`.
+
+## What visitors' browsers save
+
+The site saves these in `localStorage`. Each site keeps its own:
+the names start with `artcc-zdv.` on the ZDV site, and with `artcc-dev.` or `artcc-dev-zdv.`
+on the dev copies. Changes must keep reading what earlier versions
+saved: add a new name instead of changing a format, or convert the old data.
+
+| Name | Holds |
+| --- | --- |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
+| `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
+| `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
+| `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
+| `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
+| `artcc.default-codes` | `faa` or `icao` |
+| `artcc.center-order` | `code` or `name` |
+| `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
+| `artcc.pages` | Page last opened of each chart with several pages, if not the first |
+| `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
+| `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
+| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
+| `artcc.colors` | `blue`, `dark` or `light` |
+| `artcc.dark-charts` | `on` while the "Dark chart" button is on |
+| `artcc.text-size` | `smaller`, `normal` or `larger` |
+| `artcc.center` | The last center opened |
+| `artcc.flyer` | `hidden` once "Don't show again" is ticked |
+
+## If a build fails
+
+On GitHub, a failed run opens an issue named "The site update failed" with a link to its log
+(see `.github/report-update.sh`). The log shows one of these messages.
+
+| Message | Usual meaning |
+| --- | --- |
+| `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
+| `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
+| `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
+| `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
+| `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
+| `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
+| `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
+
+## Words used in the code
+
+| Word | Meaning |
+| --- | --- |
+| Center | An ARTCC, by its code, such as ZDV |
+| Cycle | The FAA's 28-day chart period. 2612 is the 12th of 2026 |
+| Ident | The FAA identifier of an airport, such as DEN. The ICAO code is KDEN |
+| ECHO | Airports without a control tower or Class B, C or D airspace |
+| `iap`, `star`, `dp` | Approach, arrival and departure charts |
+| `apd`, `min`, `lah`, `hot`, `dau` | Airport diagram, minimums, LAHSO, hot spots, other |
+| Metafile | The FAA's list of every chart |
+| NASR | The FAA's airport and airspace data |
+| Override | An airport we put under a different center than the FAA does |
+| Carried | In an offline copy, a chart kept from an earlier cycle because it did not change |
+| Template | A page with gaps, which `render.py` fills in |

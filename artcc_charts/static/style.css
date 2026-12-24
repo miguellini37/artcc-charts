@@ -1,27 +1,88 @@
-/* Color schemes, chosen on the Preferences page. head.html sets the default, Dark.
-   These are the Blue values. The other schemes replace only what differs. */
+/* The looks of every page.
+
+   CONTENTS. Search for the words to jump to a part:
+     Color schemes          Every color on the site. Change colors here, not further down
+     Text size              The Smaller, Normal and Larger settings
+     Basics                 Fonts, buttons and the outline for keyboard users
+     Rows across the top    The menu row and the airport buttons
+     Search
+     Pins                   The rows of pinned and recent charts
+     Chart list             The left side: heading, filters and chart buttons
+     Viewer                 The right side
+     Footer
+     First page, About and Preferences, then a part for each of them
+     The flyer
+     Screen sizes           What changes on wide screens, phones and touch screens
+
+   HOW TO READ IT
+     var(--panel-background)             The value of --panel-background, which is set under Color schemes.
+     calc(3px + 2 * var(--step))   3px at the Normal text size. --step is -1px for Smaller, 0px for
+                            Normal and 1px for Larger, so this gives 1px, 3px or 5px. To change a
+                            size, change the first number.
+     color-mix(in srgb, A 65%, B)   A blend of 65% of color A and the rest of B.
+     #name is one element with that id, and .name every element with that class. Both are set in
+     templates/ or in app.js.
+
+   Browsers read this file from the top. Of two equally specific rules for one thing, the later
+   one wins, so keep the order of the parts, with the screen sizes last. */
+
+/* ==== Color schemes ====
+   Chosen on the Preferences page. head.html sets the default, Dark.
+   These are the Blue values. The other schemes replace only what differs, so a color that is
+   not in Dark or Light below is the same as here. */
 /* Also on [data-colors], for the small previews on the Preferences page. */
 :root, [data-colors] {
-  color-scheme: dark;
-  --deep: #030712; --row: #111827; --page: #1f2937; --hover: #374151;
-  --line: #4b5563; --text: #d1d5db; --muted: #9ca3af; --bright: #f9fafb;
-  --mark: #e5e7eb; --link: #38bdf8; --warn: #f87171;
+  color-scheme: dark; /* tells the browser to draw its own parts, such as scroll bars, dark */
+
+  /* Backgrounds, from the darkest to the lightest. */
+  --bar-background: #030712; /* the menu row, airport row and footer */
+  --panel-background: #111827; /* the ECHO list, pin rows and panels */
+  --page: #1f2937; /* the page itself */
+  --hover: #374151; /* under the mouse, and buttons that are switched on */
+
+  /* Lines and text. */
+  --line: #4b5563; /* borders */
+  --text: #d1d5db; /* normal text */
+  --muted: #9ca3af; /* less important text */
+  --bright: #f9fafb; /* headings and whatever is selected */
+  --mark: #e5e7eb; /* the line under the open airport, and the number of the open page */
+  --link: #38bdf8; /* links, and the outline for keyboard users */
+  --warn: #f87171; /* warnings, and the DEV COPY label */
+
+  /* Airport codes, by airspace class. Class E uses --text. */
   --class-b: #ef4444; --class-c: #0284c7; --class-d: #22c55e;
-  --apd: #22c55e; --min: #f97316; --lah: #eab308; --hot: #ef4444;
-  --star: #0ea5e9; --iap: #8b5cf6; --dp: #ec4899; --dau: #64748b;
-  --chart: var(--row); --chart-on: var(--row); --chart-tint: 24%; --chart-text: var(--text);
-  --chart-edge: 50%; --page-number: var(--page); --page-number-text: var(--muted);
-  --switch-on: color-mix(in srgb, var(--iap) 45%, var(--row));
+
+  /* Chart types. The names are our codes from CHART_TYPES in config.py. */
+  --apd: #22c55e; /* airport diagram */
+  --min: #f97316; /* minimums */
+  --lah: #eab308; /* LAHSO */
+  --hot: #ef4444; /* hot spots */
+  --star: #0ea5e9; /* arrivals */
+  --iap: #8b5cf6; /* approaches */
+  --dp: #ec4899; /* departures */
+  --dau: #64748b; /* other */
+
+  /* Chart buttons. */
+  --chart: var(--panel-background); /* background */
+  --chart-on: var(--panel-background); /* background when open or under the mouse, before the tint */
+  --chart-tint: 24%; /* how much of the chart type's color is mixed into --chart-on */
+  --chart-text: var(--text);
+  --chart-edge: 50%; /* how much of the chart type's color is in the border */
+  --page-number: var(--page); /* background of the small page numbers */
+  --page-number-text: var(--muted);
+  --switch-on: color-mix(in srgb, var(--iap) 45%, var(--panel-background)); /* a kind of approach that is on */
   --chart-shadow: 3px 3px 5px #000000b3;
 }
+/* Dark: the same as Blue, with plain grays in place of the blue ones. */
 [data-colors="dark"] {
-  --deep: #0a0a0a; --row: #171717; --page: #262626; --hover: #404040;
+  --bar-background: #0a0a0a; --panel-background: #171717; --page: #262626; --hover: #404040;
   --line: #525252; --text: #d4d4d4; --muted: #a3a3a3; --bright: #fafafa;
   --mark: #e5e5e5; --dau: #737373;
 }
+/* Light: the order is turned around, so --bar-background is the lightest and --bright is black. */
 [data-colors="light"] {
   color-scheme: light;
-  --deep: #ffffff; --row: #f7f7f7; --page: #eeeeee; --hover: #dcdcdc;
+  --bar-background: #ffffff; --panel-background: #f7f7f7; --page: #eeeeee; --hover: #dcdcdc;
   --line: #a3a3a3; --text: #303030; --muted: #595959; --bright: #0a0a0a;
   --mark: #404040; --link: #0369a1; --warn: #b91c1c;
   --class-b: #c81e1e; --class-c: #0369a1; --class-d: #166534;
@@ -32,37 +93,47 @@
   --switch-on: color-mix(in srgb, var(--iap) 28%, #ffffff);
   --chart-shadow: 3px 3px 5px #00000066;
 }
-/* Text size, chosen on the Preferences page. Sizes below are for Normal, plus or minus some steps.
+/* ==== Text size ====
+   Chosen on the Preferences page. Sizes below are for Normal, plus or minus some steps.
    --grow is for text that Smaller leaves as it is. */
 :root { --step: 0px; --grow: 0px; }
 [data-text="smaller"] { --step: -1px; }
 [data-text="larger"] { --step: 1px; --grow: 1px; }
+/* ==== Basics ====
+   Widths and heights include the padding and the border. */
 * { box-sizing: border-box; }
+/* app.js hides things with the "hidden" attribute. This makes it win over the display settings below. */
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
+/* The header, main and footer are stacked in one column as high as the window. main takes the room
+   that is left, and its two sides scroll on their own. */
 body {
   display: flex; flex-direction: column; background: var(--page); color: var(--text);
+  /* Fonts for text and for codes: the first one that the computer has. None are downloaded. */
   --words: "Segoe UI", Inter, system-ui, sans-serif;
   --codes: "JetBrains Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, "Liberation Mono", monospace;
   font: calc(16px + var(--grow))/1.5 var(--words);
 }
 /* Codes and chart names keep a fixed-width font. */
-.tab, .chart, .pin, #codes, #center, #heading, #filters, .switches, .pages, .seg, .centers b, .go b { font-family: var(--codes); }
+.tab, .chart, .pin, #codes, #center, #heading, #filters, .switches, .pages, .choice-row, .centers b, .center-tile b { font-family: var(--codes); }
+/* Take away the browser's own look for buttons and fields. */
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 
-/* Rows across the top */
-.bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--deep); padding: calc(3px + 2 * var(--step)) calc(6px - 2 * var(--step)); }
+/* ==== Rows across the top ==== */
+.bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--bar-background); padding: calc(3px + 2 * var(--step)) calc(6px - 2 * var(--step)); }
 .menu { padding: calc(6px + 3 * var(--step)) 12px 3px; }
-.echo { background: var(--row); max-height: 30vh; overflow-y: auto; }
+.echo { background: var(--panel-background); max-height: 30vh; overflow-y: auto; }
 /* The pinned and recent ECHO airports run on from the others, and wrap with them. */
 #echo-recent { display: contents; }
 .echo-end { white-space: nowrap; color: var(--muted); }
 #echo-toggle { color: var(--text); }
+/* One airport button. The line under it is always there, and only gets a color when it is open. */
 .tab { padding: calc(3px + 2 * var(--step)) calc(6px + 2 * var(--step)) calc(2px + 2 * var(--step)); border-bottom: calc(3px + var(--step)) solid transparent; line-height: calc(20px + var(--grow)); }
 .tab:hover, .tab.active { background: var(--page); }
 .tab.active { border-bottom-color: var(--mark); }
+/* The color of an airport code, here and in the heading and search results. */
 .class-b { color: var(--class-b); }
 .class-c { color: var(--class-c); }
 .class-d { color: var(--class-d); }
@@ -72,28 +143,35 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 #center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: 0 8px; font-size: calc(16px + var(--grow)); }
 #center { margin-right: 8px; }
 .center-name { margin-right: 12px; color: var(--bright); }
+/* The FAA/ICAO switch. */
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
 #codes button { padding: 0 9px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+/* The bar that says the charts have expired. */
 #expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
 
-/* Search */
+/* ==== Search ==== */
 .search { position: relative; flex: 0 1 340px; }
 #search { width: 100%; }
+/* The list hangs below the search box, over the rest of the page. */
 #results {
   position: absolute; left: 0; top: calc(100% + 4px); z-index: 10; width: 420px;
-  background: var(--row); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow));
+  background: var(--panel-background); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow));
 }
 #results a, #results p { display: block; margin: 0; padding: 6px 10px; color: var(--text); text-decoration: none; }
 #results a:hover, #results a.selected { background: var(--hover); }
 #results small { color: var(--muted); }
 
-/* Pins */
-.pins { background: var(--row); gap: calc(6px + 2 * var(--step)); padding: calc(5px + 2 * var(--step)) 12px 0; font-size: calc(13px + var(--step)); max-height: 25vh; overflow-y: auto; }
+/* ==== Pins ==== */
+/* Both rows, the pinned charts (#pins) and the recent ones (#recent). */
+.pins { background: var(--panel-background); gap: calc(6px + 2 * var(--step)); padding: calc(5px + 2 * var(--step)) 12px 0; font-size: calc(13px + var(--step)); max-height: 25vh; overflow-y: auto; }
 #pins { border-top: 1px solid var(--hover); }
+/* Whichever row comes first has the line above it, and the last one has the space below it. */
 #pins[hidden] + #recent { border-top: 1px solid var(--hover); }
 #recent, .pins:not(:has(+ .pins:not([hidden]))) { padding-bottom: calc(5px + 2 * var(--step)); }
-.pin { display: flex; align-items: stretch; border: 1px solid color-mix(in srgb, var(--k) 65%, var(--page)); background: var(--page); }
+/* One chart in either row: a button to open it, then one to remove or pin it. --chart-color is its color, set
+   under Chart list. */
+.pin { display: flex; align-items: stretch; border: 1px solid color-mix(in srgb, var(--chart-color) 65%, var(--page)); background: var(--page); }
 .pin > button { padding: calc(2px + 2 * var(--step)) 6px calc(2px + 2 * var(--step)) 9px; color: var(--text); }
 .pin > button + button { padding-left: 3px; color: var(--muted); }
 .pin.active, .pin:hover { background: var(--hover); }
@@ -101,14 +179,16 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .pin.active > button:first-child { font-weight: 800; }
 .pin b { color: var(--bright); }
 .pin small { color: var(--muted); }
+/* A pinned chart that is not in this cycle. */
 .pin.gone > button:first-child { text-decoration: line-through; color: var(--muted); }
 .pin .set-pin { display: grid; place-items: center; }
 .pin .set-pin svg { width: 12px; }
 #clear-short { margin-left: auto; color: var(--muted); }
 #clear-short:hover { color: var(--bright); text-decoration: underline; }
 
-/* Chart list */
+/* ==== Chart list ==== */
 main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }
+/* The chart list takes a third of the width, and the viewer the rest. */
 #list { width: 33.333%; overflow-y: auto; padding: 0 8px 10px 12px; }
 .airport { display: flex; align-items: center; }
 #pin-airport { display: flex; align-items: center; gap: 5px; margin: 8px 0 0 12px; padding: calc(2px + var(--step)) calc(8px + var(--step)); border: 1px solid var(--line); font-size: calc(13px + var(--step)); white-space: nowrap; color: var(--muted); }
@@ -118,23 +198,29 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 #filters, .switches, .pages { display: flex; flex-wrap: wrap; gap: 3px; font-size: calc(13px + var(--step)); line-height: calc(22px + 2 * var(--step)); }
 #filters { padding-top: 5px; }
 #filters button, .switches button, .title .pages a {
-  padding: 0 5px; border: 1px solid var(--line); background: var(--deep); color: var(--muted);
+  padding: 0 5px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted);
   font-weight: 500; white-space: nowrap; text-decoration: none;
 }
 #filters button:hover, .switches button:hover, .title .pages a:hover { color: var(--bright); }
 #filters button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+/* The kinds of approach (ILS, RNP...), at the right end of the Approaches heading. */
 .switches { margin-left: auto; }
 .switches button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); }
+/* The heading of a chart type: a small square in its color, the name, and how many there are. */
 .kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: calc(12px + 4 * var(--step)) 0 calc(6px + 2 * var(--step)); font-size: calc(14px + var(--step)); }
-.kind::before { content: ""; align-self: center; width: 8px; height: 8px; background: var(--k); }
+.kind::before { content: ""; align-self: center; width: 8px; height: 8px; background: var(--chart-color); }
 .kind h2 { margin: 0; font-size: calc(14px + var(--step)); font-weight: 600; color: var(--bright); }
 .kind small { font-size: calc(13px + var(--step)); color: var(--muted); }
+/* The chart buttons: as many beside each other as fit, each at least 124px wide. */
 .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: calc(8px + 2 * var(--step)) calc(7px + var(--step)); }
+/* Messages in place of the list or a chart. */
 .hint { padding: 8px 0; color: var(--muted); font-size: calc(14px + var(--grow)); }
+/* One chart button. */
 .chart {
-  --lit: color-mix(in srgb, var(--k) var(--chart-tint), var(--chart-on));
+  /* The background when open or under the mouse. */
+  --lit: color-mix(in srgb, var(--chart-color) var(--chart-tint), var(--chart-on));
   position: relative; display: flex; align-items: center; justify-content: center; min-height: calc(48px + 10 * var(--step)); padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--k) var(--chart-edge), var(--chart)); background: var(--chart); box-shadow: var(--chart-shadow);
+  border: 1px solid color-mix(in srgb, var(--chart-color) var(--chart-edge), var(--chart)); background: var(--chart); box-shadow: var(--chart-shadow);
   font-size: calc(13px + var(--step)); line-height: calc(17px + 2 * var(--step)); text-align: center;
 }
 .chart:has(.set-pin.on) { padding-right: 18px; } /* keeps the name clear of the pin */
@@ -142,93 +228,136 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 .chart .open { color: var(--chart-text); text-decoration: none; white-space: pre-line; }
 .chart .open::after { content: ""; position: absolute; inset: -1px; } /* the whole button opens the chart */
 .chart:hover { background: var(--lit); }
-.chart.active { background: var(--lit); border-color: var(--k); box-shadow: inset 0 0 0 1px var(--k), var(--chart-shadow); }
+.chart.active { background: var(--lit); border-color: var(--chart-color); box-shadow: inset 0 0 0 1px var(--chart-color), var(--chart-shadow); }
 .chart.active .open { font-weight: 700; color: var(--bright); }
+/* The page numbers are on top of the link that covers the button, so that they can be clicked. */
 .chart .pages { display: inline-flex; position: relative; z-index: 1; vertical-align: top; font-size: calc(12px + var(--step)); line-height: calc(17px + 2 * var(--step)); }
 .chart .pages a { padding: 0 5px; background: var(--page-number); color: var(--page-number-text); text-decoration: none; }
-.chart .pages a:hover { outline: 1px solid var(--k); }
-.pages a[aria-current] { background: var(--mark) !important; border-color: var(--mark) !important; color: var(--deep) !important; }
+.chart .pages a:hover { outline: 1px solid var(--chart-color); }
+/* The number of the page that is open. !important because the rules for .pages above are more specific. */
+.pages a[aria-current] { background: var(--mark) !important; border-color: var(--mark) !important; color: var(--bar-background) !important; }
+/* The pin in the corner, which shows only under the mouse or when the chart is pinned. */
 .chart .set-pin { position: absolute; z-index: 2; right: 2px; top: 2px; width: 17px; height: 17px; display: grid; place-items: center; color: var(--muted); opacity: 0; background: var(--chart); }
 .chart:hover .set-pin, .chart.active .set-pin { background: var(--lit); }
 .chart:hover .set-pin, .chart .set-pin:focus-visible, .chart .set-pin.on { opacity: 1; }
+/* The pin drawing: an outline for short-term, filled in for long-term. */
 .set-pin svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .set-pin:hover, .set-pin.on { color: var(--bright); }
 .set-pin.long svg { fill: currentColor; }
-/* --k is the color of a chart type. */
-.t-apd { --k: var(--apd); } .t-min { --k: var(--min); } .t-lah { --k: var(--lah); } .t-hot { --k: var(--hot); }
-.t-star { --k: var(--star); } .t-iap { --k: var(--iap); } .t-dp { --k: var(--dp); } .t-dau { --k: var(--dau); }
+/* --chart-color is the color of a chart type. app.js gives everything about a chart the class t- and its type.
+   A new type needs a line here, and a color under Color schemes. */
+.t-apd { --chart-color: var(--apd); } .t-min { --chart-color: var(--min); } .t-lah { --chart-color: var(--lah); } .t-hot { --chart-color: var(--hot); }
+.t-star { --chart-color: var(--star); } .t-iap { --chart-color: var(--iap); } .t-dp { --chart-color: var(--dp); } .t-dau { --chart-color: var(--dau); }
 
-/* Viewer */
+/* ==== Viewer ==== */
 #viewer { flex: 1; display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
 #viewer .title { display: flex; align-items: center; gap: 6px 12px; padding: 5px 12px; font-size: calc(14px + var(--step)); color: var(--bright); border-bottom: 1px solid var(--line); }
+#viewer .title small { color: var(--muted); }
 #viewer .page-label { color: var(--text); margin-right: -6px; }
 #viewer .title .pages a { padding: 0 9px; }
-#viewer .at-faa { margin-left: auto; color: var(--link); white-space: nowrap; text-decoration: none; }
+/* The "Dark chart" button and the "Open at FAA" link, at the right end. */
+#dark-chart-button { margin-left: auto; padding: 0 9px; border: 1px solid var(--line); background: var(--bar-background); color: var(--muted); white-space: nowrap; }
+#dark-chart-button:hover { color: var(--bright); }
+#dark-chart-button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+#dark-chart-button[hidden] + .at-faa { margin-left: auto; }
+#viewer .at-faa { color: var(--link); white-space: nowrap; text-decoration: none; }
 #viewer .at-faa:hover { text-decoration: underline; }
 #viewer .hint { padding: 8px 12px; }
-#viewer object { flex: 1; width: 100%; min-height: 0; background: #fff; }
-#viewer object p { color: #111827; padding: 16px; }
+/* The PDF. White, because that is what shows before it loads. */
+.pdf { flex: 1; position: relative; display: flex; min-height: 0; }
+.pdf object { flex: 1; width: 100%; background: #fff; }
+.pdf object p { color: #111827; padding: 16px; }
+/* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
+   it. Clicks go through it. Each browser has its own PDF viewer, and app.js sets data-browser.
+   Chrome and Edge allow the filter from templates/center.html here, but not on the PDF itself.
+   Safari gets the browser's own filters, which are simpler.
+   Firefox gets those on the PDF itself, because the chart disappears with the filter from the template.
+   They also change the viewer's toolbar and the space around the chart, so color-scheme asks the
+   viewer for its light look, which then turns dark with the chart.
+   Test Firefox by eye: screenshots taken by test tools can show the chart when the screen does not. */
+.dark-chart .pdf object { background: #282828; }
+.dark-chart .pdf::after { content: ""; position: absolute; inset: 0; pointer-events: none; -webkit-backdrop-filter: invert(0.91) hue-rotate(180deg); backdrop-filter: invert(0.91) hue-rotate(180deg); }
+/* The toolbar is 56px high. The last 12px are plain gray, which lets the filter find the thin gap below it. */
+.dark-chart[data-browser="chrome"] .pdf::after { top: 44px; backdrop-filter: url("#dark-chart"); }
+.dark-chart[data-browser="edge"] .pdf::after { top: 41px; backdrop-filter: url("#dark-chart"); }
+.dark-chart[data-browser="firefox"] .pdf::after { content: none; }
+.dark-chart[data-browser="firefox"] .pdf object { background: #fff; color-scheme: light; filter: invert(0.91) hue-rotate(180deg); }
 
-/* Footer, always in view */
-footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: calc(4px + var(--step)) 12px; background: var(--deep); border-top: 1px solid var(--hover); font-size: calc(13px + var(--step)); }
+/* ==== Footer ====
+   Always in view. */
+footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: calc(4px + var(--step)) 12px; background: var(--bar-background); border-top: 1px solid var(--hover); font-size: calc(13px + var(--step)); }
 footer a { color: var(--muted); text-decoration: none; }
 footer a:hover { color: var(--bright); text-decoration: underline; }
+/* The cycle dates, in red (outside) before the cycle starts and after it ends. */
 #cycle { margin-left: auto; color: var(--muted); }
 #cycle.outside { color: var(--warn); font-weight: 700; }
 
+/* Only on the dev copy. head.html adds the class "dev" there. */
 .dev footer { border-top: 2px solid var(--warn); }
 .dev footer::after { content: "DEV COPY, for trying changes"; position: absolute; left: 50%; transform: translateX(-50%); color: var(--warn); font-weight: 700; }
 
-/* First page, About and Preferences */
+/* ==== First page, About and Preferences ====
+   All three have the class "home" on their body. */
 .home .menu { gap: 12px; padding-block: calc(7px + 2 * var(--step)); }
 .home h1 { margin: 0; font-size: calc(22px + 4 * var(--step)); color: var(--bright); }
 .home .logo { width: 26px; height: 26px; }
+/* The "Charts" button in the menu row. */
 .back { padding: calc(4px + var(--step)) calc(13px + var(--step)) calc(4px + var(--step)) calc(10px + var(--step)); border: 1px solid var(--line); background: var(--page); color: var(--text); font-size: calc(15px + var(--step)); text-decoration: none; }
 .back:hover { background: var(--hover); }
 .saved { margin-left: auto; font-size: calc(14px + var(--step)); color: var(--muted); }
+/* One column in the middle, about 980px wide, with at least 16px at each side. */
 .home main { display: block; overflow-y: auto; width: 100%; padding: calc(16px + 6 * var(--step)) max(16px, calc(50% - 490px - 50 * var(--step))); }
 .home h2 { margin: 0; font-size: calc(17px + 2 * var(--step)); color: var(--bright); }
 .home p { margin: 0; }
 .home p a { color: var(--link); }
+/* Radio buttons and the checkboxes in tiles are invisible, and the tile beside each one shows its state. They
+   are still there for the keyboard and for screen readers. */
 .home input[type="radio"], .home .centers input { position: absolute; opacity: 0; pointer-events: none; }
 .home input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 1px; }
 .note { color: var(--muted); font-size: calc(14px + var(--step)); }
+/* Buttons: normal, dangerous, and ones that look like links. */
 .action { padding: calc(6px + 2 * var(--step)) calc(13px + var(--step)); border: 1px solid var(--line); font-size: calc(15px + 2 * var(--step)); white-space: nowrap; }
 .action:hover { background: var(--hover); }
 .danger { border-color: var(--warn); color: var(--warn); }
 .text-button { color: var(--link); font-size: calc(14px + var(--step)); white-space: nowrap; }
 .text-button:hover { text-decoration: underline; }
 
-/* First page */
+/* ==== First page ==== */
 .home .search { width: 100%; margin-bottom: 14px; }
-.home #search { height: auto; padding: calc(8px + 2 * var(--step)) 12px; background: var(--deep); font-size: calc(16px + var(--step)); }
+.home #search { height: auto; padding: calc(8px + 2 * var(--step)) 12px; background: var(--bar-background); font-size: calc(16px + var(--step)); }
 .home #results { width: 100%; }
 .home #results a, .home #results p { padding: 6px 12px; }
 .picks h2 { margin: calc(18px + 4 * var(--step)) 0 calc(8px + 2 * var(--step)); font-size: calc(16px + 2 * var(--step)); }
 .picks h2 small { margin-left: 8px; font-size: calc(14px + 2 * var(--step)); font-weight: 400; color: var(--muted); }
 .tiles { display: grid; gap: calc(8px + 2 * var(--step)); grid-template-columns: repeat(auto-fill, minmax(calc(186px + 22 * var(--step)), 1fr)); }
-.go { display: flex; align-items: baseline; gap: 9px; padding: calc(7px + 3 * var(--step)) calc(11px + var(--step)); border: 1px solid var(--hover); background: var(--row); color: var(--text); font-size: calc(15px + 2 * var(--step)); text-decoration: none; }
-.go:hover { background: var(--hover); }
-.go b { font-size: calc(16px + 2 * var(--step)); color: var(--bright); }
-.go span { white-space: nowrap; }
-.go small { margin-left: auto; color: var(--muted); font-size: calc(14px + 2 * var(--step)); }
-.go em { display: none; margin-left: auto; font-size: calc(13px + 2 * var(--step)); font-style: normal; color: var(--link); }
-.go.last { border-color: var(--link); }
+/* One center tile. */
+.center-tile { display: flex; align-items: baseline; gap: 9px; padding: calc(7px + 3 * var(--step)) calc(11px + var(--step)); border: 1px solid var(--hover); background: var(--panel-background); color: var(--text); font-size: calc(15px + 2 * var(--step)); text-decoration: none; }
+.center-tile:hover { background: var(--hover); }
+.center-tile b { font-size: calc(16px + 2 * var(--step)); color: var(--bright); }
+.center-tile span { white-space: nowrap; }
+.center-tile small { margin-left: auto; color: var(--muted); font-size: calc(14px + 2 * var(--step)); }
+/* "Last used", which shows only on tiles under "Your centers". Elsewhere there is just an outline. */
+.center-tile em { display: none; margin-left: auto; font-size: calc(13px + 2 * var(--step)); font-style: normal; color: var(--link); }
+.center-tile.last { border-color: var(--link); }
 #own-centers .last em { display: inline; }
 #own-centers .last small { margin-left: 0; }
+/* The tiles under "Your centers" are larger. */
 #own-centers { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-#own-centers .go { padding: calc(10px + 3 * var(--step)) calc(13px + var(--step)); font-size: calc(17px + var(--step)); }
+#own-centers .center-tile { padding: calc(10px + 3 * var(--step)) calc(13px + var(--step)); font-size: calc(17px + var(--step)); }
 #own-centers b { font-size: calc(19px + 2 * var(--step)); }
-#own-centers .go small::after { content: " airports"; }
+#own-centers .center-tile small::after { content: " airports"; }
 
-/* Preferences */
-.panel { margin-bottom: calc(12px + 4 * var(--step)); border: 1px solid var(--hover); background: var(--row); }
+/* ==== Preferences ==== */
+/* A group of settings, with a line between them. */
+.panel { margin-bottom: calc(12px + 4 * var(--step)); border: 1px solid var(--hover); background: var(--panel-background); }
 .panel > * { padding: calc(12px + 3 * var(--step)) calc(16px + 2 * var(--step)); }
 .panel > * + * { border-top: 1px solid var(--hover); }
+/* A setting with its text on the left and its buttons on the right. */
 .split { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; }
 .home .above { margin-bottom: 8px; }
+/* The three color schemes, side by side. */
 .schemes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.scheme > span { display: block; border: 1px solid var(--line); background: var(--deep); cursor: pointer; }
+.scheme > span { display: block; border: 1px solid var(--line); background: var(--bar-background); cursor: pointer; }
 .scheme input:checked + span { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
 .scheme-name { display: flex; align-items: center; gap: 8px; padding: calc(6px + 2 * var(--step)) calc(11px + var(--step)); font-size: calc(15px + var(--step)); }
 .scheme-name::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--muted); }
@@ -237,15 +366,18 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 /* A small picture of the chart page, in the colors of its scheme. */
 .mini { display: grid; grid-template: 16px 1fr / 38% 1fr; height: 70px; overflow: hidden; background: var(--page); }
 .mini i { display: flex; gap: 5px; }
-.mini i:nth-child(1) { grid-column: 1 / 3; align-items: center; padding: 0 7px; background: var(--deep); }
+.mini i:nth-child(1) { grid-column: 1 / 3; align-items: center; padding: 0 7px; background: var(--bar-background); }
 .mini i:nth-child(1) b { width: 13px; height: 4px; background: currentColor; }
 .mini i:nth-child(2) { flex-wrap: wrap; align-content: start; padding: 7px; }
-.mini i:nth-child(2) b { width: calc(50% - 3px); height: 13px; border: 1px solid var(--k); background: var(--chart); }
+.mini i:nth-child(2) b { width: calc(50% - 3px); height: 13px; border: 1px solid var(--chart-color); background: var(--chart); }
 .mini i:nth-child(3) { margin: 7px 12px 0; border: 1px solid var(--line); border-bottom: 0; background: #ffffff; }
-.seg { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); background: var(--deep); font-size: calc(15px + var(--step)); }
-.seg span { display: block; padding: calc(4px + var(--step)) calc(13px + var(--step)); color: var(--muted); cursor: pointer; white-space: nowrap; }
-.seg span:hover { color: var(--bright); }
-.seg input:checked + span { background: var(--hover); color: var(--bright); }
+/* A row of choices, such as Smaller, Normal, Larger. */
+.choice-row { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); background: var(--bar-background); font-size: calc(15px + var(--step)); }
+.choice-row span { display: block; padding: calc(4px + var(--step)) calc(13px + var(--step)); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.choice-row span:hover { color: var(--bright); }
+.choice-row input:checked + span { background: var(--hover); color: var(--bright); }
+.choice-row.many { flex-wrap: wrap; max-width: 100%; }
+/* The tiles to pick the centers in the menu, and the kinds of approach. */
 .centers { display: grid; gap: calc(8px + 2 * var(--step)); grid-template-columns: repeat(auto-fill, minmax(calc(178px + 20 * var(--step)), 1fr)); }
 .centers span { display: flex; align-items: baseline; gap: 8px; padding: calc(5px + 2 * var(--step)) calc(11px + var(--step)); border: 1px solid var(--line); color: var(--muted); font-size: calc(16px + 2 * var(--step)); white-space: nowrap; cursor: pointer; }
 .centers span:hover { background: var(--hover); }
@@ -258,17 +390,20 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 #clear-confirm p { margin-bottom: 6px; font-size: calc(15px + var(--step)); }
 #clear-done { font-size: calc(14px + var(--step)); }
 
-/* About */
+/* ==== About ==== */
+/* The introduction, with the flyer at its right. */
 .lead { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; margin-bottom: calc(18px + 4 * var(--step)); font-size: calc(16px + var(--step)); }
 .lead p:first-child { margin-bottom: calc(6px + 2 * var(--step)); font-size: calc(22px + 2 * var(--step)); line-height: 1.4; color: var(--bright); }
-.flyer-link { border: 1px solid var(--hover); background: var(--row); color: var(--link); font-size: calc(14px + var(--step)); text-decoration: none; }
+.flyer-link { border: 1px solid var(--hover); background: var(--panel-background); color: var(--link); font-size: calc(14px + var(--step)); text-decoration: none; }
 .flyer-link img { display: block; width: 100%; height: 120px; object-fit: cover; object-position: top; }
 .flyer-link span { display: block; padding: 5px 12px; }
 .flyer-link:hover span { text-decoration: underline; }
+/* The list below it, with each heading on the left. */
 .facts > div { display: grid; grid-template-columns: 170px 1fr; gap: 4px 20px; padding: calc(12px + 3 * var(--step)) 0; border-top: 1px solid var(--hover); font-size: calc(16px + var(--step)); }
 
-/* The flyer, shown over the first page */
-#flyer { width: min(860px, 94vw); max-width: none; max-height: 94vh; padding: 0; border: 1px solid var(--line); background: var(--row); color: var(--text); }
+/* ==== The flyer ====
+   Shown over the first page. The backdrop is what darkens the page behind it. */
+#flyer { width: min(860px, 94vw); max-width: none; max-height: 94vh; padding: 0; border: 1px solid var(--line); background: var(--panel-background); color: var(--text); }
 #flyer[open] { display: flex; flex-direction: column; }
 #flyer::backdrop { background: #000000b3; }
 #flyer .page { min-height: 0; overflow-y: auto; }
@@ -278,6 +413,9 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 #flyer-close:hover { background: var(--hover); }
 #flyer form { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
 #flyer label { white-space: nowrap; }
+
+/* ==== Screen sizes ====
+   These rules apply only on some screens, on top of everything above. */
 
 /* Room for each search result on one line. The list grows past the box for the few longest names. */
 @media (min-width: 1100px) {
@@ -292,6 +430,8 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
   .switches button { padding: 0 4px; }
 }
 
+/* Phones and narrow windows: only the chart list, because phones cannot show a PDF inside a page. app.js opens
+   charts in a new tab there, and has the same width (see `phone`). */
 @media (max-width: 760px) {
   #list { width: 100%; }
   #viewer { display: none; }

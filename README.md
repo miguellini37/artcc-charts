@@ -1,115 +1,78 @@
 # ARTCC Charts
 
-FAA terminal charts for every ARTCC, in the style of the ZDV charts site. A Python
-script downloads the FAA's data for each 28-day cycle and writes the whole site as
-HTML and JavaScript files. Any web host can serve them.
+FAA terminal charts for all 21 ARTCCs, built for VATSIM controllers. Open, pin and switch
+between procedures during a controlling session.
 
-| Site | Address | Updated when |
-| --- | --- | --- |
-| Full site, every ARTCC | <https://mullaneywt.github.io/artcc-charts/> | `main` changes, or a new FAA cycle starts |
-| ZDV only | <https://mullaneywt.github.io/artcc-charts/zdv/> | The same |
-| Dev copy of the full site | <https://mullaneywt.github.io/artcc-charts/dev/> | `dev` changes too |
-| Dev copy of the ZDV site | <https://mullaneywt.github.io/artcc-charts/dev/zdv/> | `dev` changes too |
+**Open the site: <https://mullaneywt.github.io/artcc-charts/>**
 
-## Build the site
+There is also a site for ZDV only: <https://mullaneywt.github.io/artcc-charts/zdv/>
 
-    pip install -r requirements.txt
-    python -m artcc_charts
+For flight simulation only. This is not an FAA product. Do not use the charts for real-world
+flying or air traffic control.
 
-The site is written to `site/`. Open `site/index.html`, or upload the folder to a host.
+<a href="artcc_charts/static/flyer.webp"><img src="artcc_charts/static/flyer.webp" width="420" alt="Flyer that shows what the site can do"></a>
 
-| Option | Use |
-| --- | --- |
-| `--centers ZDV` | Build only some centers, separated by commas. See below for one center |
-| `--cycle next` | Build the coming cycle early, with `--out` to keep it apart |
-| `--force` | Rebuild a cycle that is already built |
-| `--out FOLDER` | Write the site somewhere else. The folder must be new, empty, or a site built earlier |
+## What it does
 
-## Make a site for one center
+- **Pins.** Pin a chart for 12 hours, or until you remove it. Pinned charts stay in a row at the
+  top, whichever airport or ARTCC you are looking at.
+- **Recent charts.** The last eight charts you opened are one click away.
+- **Search.** Find any airport by its code, name or city.
+- **Filters.** Show one chart type, such as approaches or departures. At busy airports, switch
+  kinds of approach on and off: ILS, RNAV (RNP), RNAV (GPS) and others.
+- **Pages.** Jump straight to a page of a chart that has several.
+- **Every ARTCC.** Switch between all 21 in one menu, or list only the ones you work.
+- **Your way.** FAA or ICAO codes, three color schemes and three text sizes.
+- **Dark charts.** Turn the white charts dark with the **Dark chart** button above an open chart.
+  It stays on for every chart until you switch it off. Printing is not affected.
+- **Current.** The site updates itself for each 28-day FAA cycle. The bottom of every page
+  shows the cycle's dates, and a warning appears if the charts have expired.
 
-A single-center site has every feature of the full site, but no center menu, and its search
-finds only that center's airports. It is named after the center, such as "ZDV Charts".
+## How to use it
 
-- **Next to the full site:** add the center to `SINGLE_CENTER_SITES` in
-  `artcc_charts/config.py`. It is then built and published with the full site, in a folder
-  such as `zdv/`, from the same FAA data. ZDV is there already.
-- **On its own**, to put on another host: `python -m artcc_charts --centers ZDV --out zdv-site`
+1. Pick your ARTCC. The site opens it again on your next visit.
+2. Pick an airport from the row at the top. Class B airports are red, Class C blue and Class D
+   green. All the others are behind the **ECHO** button.
+3. Click a chart. It opens beside the list. On a phone it opens in a new tab.
+4. Click the pin in the corner of a chart to keep it for 12 hours. Click again to keep it until
+   you remove it, and once more to remove it.
 
-## Keep it current
+A few more things:
 
-Run the same command once a day, soon after 0901Z, when new cycles take effect. It does
-nothing, and contacts nobody, until there is a new cycle. A cycle's data is about 10 MB
-and is kept in `cache/`, so a rebuild only asks the FAA whether the files changed. If a download or a check fails, it exits with an
-error and leaves the existing site in place. The site then warns visitors once its
-charts expire.
+- Add an airport to the address to go straight to it, such as
+  <https://mullaneywt.github.io/artcc-charts/ZDV.html#DEN>. `#KDEN` works too.
+- When a chart is open, the address in your browser is a link to that chart, which you can
+  copy and share.
+- **Preferences**, at the bottom of every page, has the colors, the text size, the airport
+  codes, the charts to show first and the ARTCC menu.
 
-On GitHub, `.github/workflows/publish.yml` does all of this and publishes to GitHub
-Pages. In the repository's settings, set Pages to publish from GitHub Actions.
-`last-build.json` records the cycle that is online.
+## The charts
 
-## Branches
+The charts are the FAA's own, opened from the
+[FAA website](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/).
+New cycles take effect at 0901Z every 28 days, and the site picks them up soon after.
 
-- `main` is the live full site and the live ZDV site.
-- `dev` is where changes go first. It has its own copy of both.
+## Your pins and settings
 
-Pushing to either one updates its sites in a few minutes. Every publish is done by the
-workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder. If `dev`
-does not build, the live site still updates. The dev copy is marked at the bottom of each
-page, and saves its pins and preferences apart from the live site's.
+Pins, recent charts and preferences are saved only in your own browser. They are not sent
+anywhere, and there are no accounts. Another browser or device starts fresh, and the full site
+and the ZDV site each keep their own. To clear everything, use **Clear stored data** in
+Preferences.
 
-To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
+## Problems and ideas
 
-### Release dev to main
+[Report a problem or suggest something on GitHub](https://github.com/mullaneywt/artcc-charts/issues).
 
-1. Bring `main` into `dev`, so that the release holds only new work:
-   `git checkout dev && git pull && git merge origin/main && git push`
-2. Try the changes on the dev copy.
-3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
-   and list what changes for visitors.
-4. The site's owner approves it, and it is merged with **Create a merge commit**. Squashing
-   would make the next release conflict. Keep the `dev` branch.
-5. Check the live site once the publish run finishes.
+## For builders and maintainers
 
-To undo a release, revert its merge commit on `main`, then bring `main` into `dev`.
+- [BUILDING.md](BUILDING.md): build the site yourself, save an offline copy with the chart
+  PDFs, make a site for one ARTCC, or publish your own copy.
+- [MAINTAINING.md](MAINTAINING.md): how the code is laid out, how to change it, and how
+  changes are released.
 
-An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it too.
+## Credits
 
-## Change what it shows
-
-- `artcc_charts/static/flyer.webp` is the flyer that opens over the first page and heads the About
-  page. To change it, replace the file, and update its description and size in
-  `artcc_charts/templates/flyer-image.html`.
-- `overrides.csv` moves an airport to a different center.
-- `artcc_charts/config.py` lists the centers, single-center sites, chart types and check limits.
-- `artcc_charts/templates/` and `artcc_charts/static/` hold the page layout, colors and
-  browser code.
-
-## What visitors' browsers save
-
-The site saves these in `localStorage`. Each site keeps its own:
-the names start with `artcc-zdv.` on the ZDV site, and with `artcc-dev.` or `artcc-dev-zdv.`
-on the dev copies. Changes must keep reading what earlier versions
-saved: add a new name instead of changing a format, or convert the old data.
-
-| Name | Holds |
-| --- | --- |
-| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
-| `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
-| `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
-| `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
-| `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
-| `artcc.default-codes` | `faa` or `icao` |
-| `artcc.center-order` | `code` or `name` |
-| `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
-| `artcc.pages` | Page last opened of each chart with several pages, if not the first |
-| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
-| `artcc.colors` | `blue`, `dark` or `light` |
-| `artcc.text-size` | `smaller`, `normal` or `larger` |
-| `artcc.center` | The last center opened |
-| `artcc.flyer` | `hidden` once "Don't show again" is ticked |
-
-## Test
-
-    python -m unittest
-
-The tests use made-up data and need no network. GitHub also runs them on every pull request.
+Inspired by the [Oakland ARTCC charts site](https://charts.oakartcc.org/), which is built with
+the [charts site generator](https://github.com/vzoa/charts-site-generator) created by Ken Greim.
+ARTCC Charts is a separate project. It is not affiliated with or endorsed by its author or
+Oakland ARTCC.

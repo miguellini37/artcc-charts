@@ -1,0 +1,27 @@
+# Asks GitHub's Dependabot to watch the versions this project fixes, and to open a pull request
+# when a newer one is out. Without this, nothing says when Jinja or a GitHub action has a fix.
+#
+# GitHub only reads the copy of this file on main, so it starts working once it is released there.
+# Its pull requests go to dev, like every other change, and the tests run on each one.
+# To stop the pull requests, delete this file.
+version: 2
+updates:
+  # Jinja and MarkupSafe, in requirements.txt.
+  - package-ecosystem: pip
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]  # one pull request for both, because they are released to work together
+
+  # The actions in .github/workflows/. Dependabot updates the long code and the version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]  # one pull request for all of them

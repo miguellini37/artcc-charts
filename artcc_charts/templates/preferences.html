@@ -1,3 +1,6 @@
+{# The Preferences page. static/preferences.js saves each choice and shows the stored ones.
+   A setting is a group of radio buttons with the same name. The steps to add one are at the top of
+   preferences.js. "value" is what is stored in visitors' browsers, so do not change one in use. #}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -17,6 +20,8 @@
   <div>
     <h2 class="above" id="colors-title">Color scheme</h2>
     <div class="schemes" role="radiogroup" aria-labelledby="colors-title">
+{# A tile for each color scheme, with a small picture of the page (the "mini" part) in its colors.
+   The colors come from the scheme of the same name in style.css. To add a scheme, add it there and here. #}
 {% for value, name in [("blue", "Blue"), ("dark", "Dark"), ("light", "Light")] %}
       <label class="scheme"><input type="radio" name="colors" value="{{ value }}"><span>
         <span class="mini" data-colors="{{ value }}" aria-hidden="true">
@@ -34,7 +39,7 @@
       <h2 id="text-title">Text size</h2>
       <p class="note">For every page. The buttons and spacing change with it.</p>
     </div>
-    <div class="seg" role="radiogroup" aria-labelledby="text-title">
+    <div class="choice-row" role="radiogroup" aria-labelledby="text-title">
       <label><input type="radio" name="text" value="smaller"><span>Smaller</span></label>
       <label><input type="radio" name="text" value="normal"><span>Normal</span></label>
       <label><input type="radio" name="text" value="larger"><span>Larger</span></label>
@@ -48,24 +53,56 @@
       <h2 id="codes-title">Airport codes</h2>
       <p class="note">{% if single %}The FAA/ICAO switch above the airports overrides this.{% else %}The switch on a center's page overrides this for that center.{% endif %}</p>
     </div>
-    <div class="seg" role="radiogroup" aria-labelledby="codes-title">
+    <div class="choice-row" role="radiogroup" aria-labelledby="codes-title">
       <label><input type="radio" name="codes" value="faa"><span>FAA, DEN</span></label>
       <label><input type="radio" name="codes" value="icao"><span>ICAO, KDEN</span></label>
     </div>
   </div>
+  {# Shown only if the FAA/ICAO switch was used on a center's page. preferences.js writes the text. #}
   <div class="split" id="overrides" hidden>
     <p class="note"></p>
     <button class="text-button">Use the default{% if not single %} for every center{% endif %}</button>
   </div>
 </section>
 
+<section class="panel">
+  <div>
+    <h2 id="type-title">Charts shown first</h2>
+    <p class="note above">The chart type listed when you open an airport. The buttons above the charts still show the others. An airport without that type shows all.</p>
+    {# The same buttons as above the charts. The names come from CHART_TYPES in config.py. #}
+    <div class="choice-row many" role="radiogroup" aria-labelledby="type-title">
+      <label title="Every chart"><input type="radio" name="type" value="all"><span>All</span></label>
+{% for code, label, short, _ in chart_types %}
+      <label title="{{ label }}"><input type="radio" name="type" value="{{ code }}"><span>{{ short }}</span></label>
+{% endfor %}
+    </div>
+  </div>
+  <div>
+    <h2 id="kinds-title">Approaches shown first at busy airports</h2>
+    <p class="note above">For airports with more than 20 approaches. The switches on an airport's page override this for that airport. An airport with none of the kinds you pick shows all.</p>
+    {# Like APPROACH_KINDS in app.js, in the order of KIND_ORDER. The 20 is MANY_APPROACHES there. #}
+    <div class="centers" role="group" aria-labelledby="kinds-title">
+{% for kind, words in [("ILS", "ILS, LOC, LDA"), ("SPEC", "CAT II, III, SA CAT"), ("CONV", "Converging"), ("RNP", "RNAV (RNP)"),
+                       ("GPS", "RNAV (GPS)"), ("VOR", "VOR, TACAN, NDB"), ("VIS", "Visual"), ("OTH", "Other")] %}
+      <label><input type="checkbox" name="approaches" value="{{ kind }}"><span><b>{{ kind }}</b> <small>{{ words }}</small></span></label>
+{% endfor %}
+    </div>
+  </div>
+  {# Shown only if the switches were used at an airport. preferences.js writes the text. #}
+  <div class="split" id="own-approaches" hidden>
+    <p class="note"></p>
+    <button class="text-button">Use the default for every airport</button>
+  </div>
+</section>
+
+{# A site for one center has no center menu, so it hides these settings. #}
 <section class="panel"{% if single %} hidden{% endif %}>
   <div class="split">
     <div>
       <h2 id="order-title">ARTCC menu order</h2>
       <p class="note">How centers are listed in the menu.</p>
     </div>
-    <div class="seg" role="radiogroup" aria-labelledby="order-title">
+    <div class="choice-row" role="radiogroup" aria-labelledby="order-title">
       <label><input type="radio" name="order" value="code"><span>ZDV Denver</span></label>
       <label><input type="radio" name="order" value="name"><span>Denver ZDV</span></label>
     </div>
@@ -78,6 +115,7 @@
       </div>
       <button class="text-button" id="menu-all" hidden></button>
     </div>
+    {# preferences.js adds a tile for each center. #}
     <div class="centers" id="menu-centers" role="group" aria-labelledby="menu-title"></div>
   </div>
 </section>

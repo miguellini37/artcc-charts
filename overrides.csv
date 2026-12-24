@@ -1,3 +1,5 @@
 # Airports to show under a different center than the one the FAA lists.
 # One per line, airport then center, for example:
 # ABC,ZDV
+# Use the FAA identifier (DEN), not the ICAO code (KDEN), and a center from CENTERS in
+# artcc_charts/config.py. Then rebuild with: python -m artcc_charts --force

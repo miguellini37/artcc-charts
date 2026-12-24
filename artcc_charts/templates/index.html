@@ -1,3 +1,6 @@
+{# The first page: search and a tile for each center. static/index.js runs it.
+   Most visitors are sent straight on to their last center by openCharts() below. The link in the
+   footer adds #all, which stops that. A single-center site always goes to its one center. #}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -12,14 +15,14 @@ function openCharts() {
 {% else %}
   // Reopen the last center used, unless the visitor asked for this list.
   try {
-    var last = localStorage.getItem(SAVED + "center");
+    var last = localStorage.getItem(STORAGE_PREFIX + "center");
     if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
   } catch (e) {}
 {% endif %}
 }
 // The flyer comes first, once per visit, until the visitor ticks "Don't show again".
 var showFlyer = true;
-try { showFlyer = !localStorage.getItem(SAVED + "flyer") && !sessionStorage.getItem(SAVED + "flyer"); } catch (e) {}
+try { showFlyer = !localStorage.getItem(STORAGE_PREFIX + "flyer") && !sessionStorage.getItem(STORAGE_PREFIX + "flyer"); } catch (e) {}
 if (!showFlyer) openCharts();
 </script>
 </head>
@@ -32,6 +35,7 @@ if (!showFlyer) openCharts();
   <input id="search" type="search" placeholder="Find an airport{% if not single %} or center{% endif %}" aria-label="Find an airport{% if not single %} or center{% endif %}" autocomplete="off" spellcheck="false">
   <div id="results" hidden></div>
 </div>
+{# index.js moves the tiles picked on the Preferences page up here, and shows this part. #}
 <section class="picks" id="own" hidden>
   <h2>Your centers</h2>
   <div class="tiles" id="own-centers"></div>
@@ -39,8 +43,9 @@ if (!showFlyer) openCharts();
 <section class="picks" id="other">
   <h2><span id="other-title">Pick a center</span><small>with number of airports<span id="last-note" hidden>. The last one you used is outlined.</span></small></h2>
   <div class="tiles" id="other-centers">
+{# counts has the number of airports of each center. #}
 {% for id, name in centers.items() %}
-    <a class="go" href="{{ id }}.html" data-tile="{{ id }}"><b>{{ id }}</b><span>{{ name }}</span><em>Last used</em><small>{{ counts[id].airports }}</small></a>
+    <a class="center-tile" href="{{ id }}.html" data-tile="{{ id }}"><b>{{ id }}</b><span>{{ name }}</span><em>Last used</em><small>{{ counts[id].airports }}</small></a>
 {% endfor %}
   </div>
 </section>

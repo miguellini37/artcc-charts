@@ -16,6 +16,13 @@ def record(code, name, pdf, action=""):
             f"<useraction>{action}</useraction><pdf_name>{pdf}</pdf_name></record>")
 
 
+# Each airport is here to test something. If you add one, tests that compare whole lists change:
+# DEN  every kind of chart, one with two pages, a withdrawn chart, and an unknown type (XYZ)
+# COS  Class C, and the FAA's newer STR code for arrivals
+# AKO  no airspace class but a control tower, so it counts as Class D
+# 9V5  no ICAO code, and an identifier that starts with a number
+# CLE, ANC   airports in two other centers
+# HNL  a facility that is left out on purpose. NWR has no center at all
 AIRPORTS = [  # state, city, name, ident, icao, center, class, records
     ("CO", "DENVER", "DENVER INTL", "DEN", "KDEN", "ZDV", "B", [
         record("DP", "PLAINS TWO", "09077PLAINS.PDF"),
@@ -46,6 +53,7 @@ def write(folder: Path, cycle="2612", cycle_name="cycle", index_edit=lambda text
         for state, city, name, ident, icao, _, _, records in AIRPORTS)
     files = {"metafile": folder / "metafile.xml", "airports": folder / "apt.zip", "airspace": folder / "cls_arsp.zip"}
     files["metafile"].write_text(index_edit(XML.format(cycle=cycle, cycle_name=cycle_name, states=states)))
+    # The extra DEN row is a heliport with the same identifier, which the real airport must win over.
     rows = ['"ARPT_ID","SITE_TYPE_CODE","RESP_ARTCC_ID","TWR_TYPE_CODE"', '"DEN","H","ZLA","NON-ATCT"']
     rows += [f'"{a[3]}","A","{a[5]}","{"ATCT" if a[3] == "AKO" else "NON-ATCT"}"' for a in AIRPORTS]
     with zipfile.ZipFile(files["airports"], "w") as archive:

@@ -1,15 +1,24 @@
-"""Settings that rarely change: the centers, chart types and FAA addresses."""
+"""Settings that rarely change: the centers, chart types and FAA addresses.
+
+Edit the values here, run the tests (python -m unittest), then build with --force to see
+the result. Without --force, a build stops early because the cycle is already built.
+"""
 
 # The name shown on every page.
+# A site for one center is named after it instead, such as "ZDV Charts". See render.py.
 SITE_NAME = "ARTCC Charts"
 
 # Where the full site is, for links to it from the single-center sites.
+# If the repository moves too, also change the GitHub link in templates/about.html.
 SITE_URL = "https://mullaneywt.github.io/artcc-charts/"
 
 # Centers that also get a site of their own, in a folder of the full one, such as zdv/.
+# For example, ["ZDV", "ZLC"] would add zlc/. Each code must be in CENTERS below.
 SINGLE_CENTER_SITES = ["ZDV"]
 
-# The 21 ARTCCs, as the FAA lists them. Order is the order of the center menu.
+# The 21 ARTCCs: the FAA's code, and the name shown beside it. The pages sort them for
+# display, by code or by name, so the order here does not matter to visitors.
+# Codes are part of page addresses (ZDV.html) and of visitors' saved pins, so do not rename one.
 CENTERS = {
     "ZAB": "Albuquerque",
     "ZAN": "Anchorage",
@@ -34,8 +43,14 @@ CENTERS = {
     "ZTL": "Atlanta",
 }
 
+# Used wherever one center is needed and none is chosen.
+# At present that is only --offline without --centers.
+DEFAULT_CENTER = "ZDV"
+
 # Facilities the FAA lists apart from the ARTCCs. Their airports are left out.
-# To include one, move it into CENTERS.
+# To include one, move it into CENTERS. It then also has to pass MIN_CHARTS_PER_CENTER below.
+# The first page only reopens a last-used center whose code is Z and two more letters
+# (see openCharts in templates/index.html), so HCF would need a change there too.
 EXCLUDED_FACILITIES = {
     "HCF": "Honolulu",
     "ZHN": "Honolulu",
@@ -45,7 +60,7 @@ EXCLUDED_FACILITIES = {
 }
 
 # Other codes the FAA uses for a few airports, and the center to show them under.
-CENTER_FOR_CODE = {
+CENTER_FOR_OTHER_FAA_CODE = {
     "ZAP": "ZAN",  # Anchorage Oceanic, run by Anchorage: Adak, Shemya, Atka and others
     "ZAK": "ZOA",  # Oakland Oceanic, run by Oakland: Midway, Wake, Kwajalein and others
     # US airports worked by a Canadian center go under the nearest US one.
@@ -53,7 +68,15 @@ CENTER_FOR_CODE = {
     "ZYZ": "ZMP",  # Toronto: Sault Ste. Marie, Drummond Island
 }
 
-# Chart types in display order: code, heading, short label for the filter, FAA codes it covers.
+# Chart types in display order. Each line has four parts:
+#   1. Our own code. It is used in the browser code, the styles, links and saved pins, so do not rename one.
+#   2. The heading above the charts.
+#   3. The short label on the filter button.
+#   4. The FAA's codes for it, from <chart_code> in the FAA index.
+# To rename a heading or button, change part 2 or 3. To change the order, move the line.
+# A new type also needs a color in static/style.css: search there for "dau" and add a line
+# beside each place it appears. FAA codes that are not listed here show under "dau" (Other), and
+# the build prints a note about them.
 CHART_TYPES = [
     ("iap", "Approaches", "APP", {"IAP"}),
     ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
@@ -66,12 +89,22 @@ CHART_TYPES = [
 ]
 
 # Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.
+# The parts in braces are filled in when used: {cycle} is a cycle such as 2612, {date} is its
+# first day such as 26_Nov_2026, and {group} is APT (airports) or CLS_ARSP (airspace classes).
 CHART_BASE = "https://aeronav.faa.gov/d-tpp/{cycle}/"
 METAFILE_URL = CHART_BASE + "xml_data/d-tpp_Metafile.xml"
 NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zip"
 
-# Checks that must pass before a new build replaces the old one.
-MIN_CHARTS_PER_CENTER = 100
-MAX_UNPLACED_AIRPORTS = 10
+# Checks that must pass before a new build replaces the old one. When one fails, the build says
+# which, and the existing site stays up. Look at the FAA's data before loosening a limit.
+MIN_CHARTS_PER_CENTER = 100  # fewer than this suggests the FAA's data is incomplete
+MAX_UNPLACED_AIRPORTS = 10  # airports with charts that match no center. More suggests a new FAA code
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
-CHECK_WAITS = (10, 30)  # seconds to wait before asking again about charts that did not open
+CHECK_RETRY_SECONDS = (10, 30)  # seconds to wait before asking again about charts that did not open
+MAX_MISSING_CHARTS = 10  # for an offline copy: listed by the FAA, but not on its server
+CORRECTION_AFTER_SECONDS = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
+
+# An offline copy downloads these every cycle. They cover many airports in one PDF, and
+# the FAA has changed some without marking them (hot spots and LAHSO in cycle 2613).
+# These are our own codes, from part 1 of CHART_TYPES.
+ALWAYS_DOWNLOAD_TYPES = {"min", "hot", "lah"}

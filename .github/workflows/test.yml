@@ -1,3 +1,4 @@
+# Runs the tests on every pull request. The same as `python -m unittest` on your own computer.
 name: Test
 
 on:
