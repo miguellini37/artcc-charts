@@ -28,9 +28,12 @@ else
   problem=""
 fi
 
+# Picks our own report out of a list of issues: the right title, and opened by this workflow.
+# Anyone may open an issue with the same title, and that one must not be taken for ours.
+OURS="[.[] | select(.title == \"$TITLE\" and ((.author.login // \"\") | test(\"^(app/)?github-actions(\\\\[bot\\\\])?$\")))][0].number // empty"
+
 # The number of the issue that is already open, or nothing.
-open=$(gh issue list --state open --limit 200 --json number,title \
-  --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+open=$(gh issue list --state open --limit 200 --json number,title,author --jq "$OURS")
 
 if [ -n "$problem" ]; then
   body="$problem
@@ -44,8 +47,7 @@ MAINTAINING.md lists the usual causes under \"If a build fails\". This issue clo
   else
     gh issue create --title "$TITLE" --body "$body"
     # Assigned people are notified even if they do not watch the repository. Not vital, so a failure here is ignored.
-    new=$(gh issue list --state open --limit 200 --json number,title \
-      --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+    new=$(gh issue list --state open --limit 200 --json number,title,author --jq "$OURS")
     if [ -n "$new" ]; then gh issue edit "$new" --add-assignee "$OWNER" || true; fi
   fi
 elif [ "$DEPLOY" = success ] && [ -n "$open" ]; then
