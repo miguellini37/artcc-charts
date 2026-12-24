@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .config import (CHART_BASE, CHECK_RETRY_SECONDS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
                      MIN_CHARTS_PER_CENTER)
-from .cycle import Cycle
+from .cycle import LENGTH, Cycle
 from .fetch import is_pdf
 from .parse import SiteData
 
@@ -36,6 +36,9 @@ def find_problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[s
     if data.cycle != cycle.id or data.start != cycle.start:
         found.append(f"asked for cycle {cycle.id} but the FAA index is cycle {data.cycle}, "
                      f"effective {data.start:%Y-%m-%d}")
+    # The pages warn visitors once the end date has passed, so a wrong one could hide that.
+    if data.end != data.start + LENGTH:
+        found.append(f"the FAA index says the cycle ends {data.end:%Y-%m-%d}, not 28 days after it starts")
     counts = summarize(data)["centers"]
     # Compare each center with the fixed minimum, then with the site that is up now.
     for center in data.centers:

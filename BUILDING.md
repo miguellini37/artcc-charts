@@ -61,9 +61,9 @@ and is kept in `cache/`, so a rebuild only asks the FAA whether the files change
 error and leaves the existing site in place. The site then warns visitors once its
 charts expire.
 
-On GitHub, a failed run also opens an issue named "The site update failed", assigned to the
-repository's owner, with a link to the log. The issue closes by itself once the site is published
-again. A run that never starts, such as during a GitHub outage, reports nothing.
+On GitHub, a failed run also opens an issue, assigned to the repository's owner, with a link to the
+log. The issue closes by itself once the site is published again, or, for a failed daily check, once
+the check works again. A run that never starts, such as during a GitHub outage, reports nothing.
 
 On GitHub, `.github/workflows/publish.yml` does all of this and publishes to GitHub
 Pages. In the repository's settings, set Pages to publish from GitHub Actions.

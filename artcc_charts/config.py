@@ -80,10 +80,10 @@ CENTER_FOR_OTHER_FAA_CODE = {
 CHART_TYPES = [
     ("iap", "Approaches", "APP", {"IAP"}),
     ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
-    ("dp", "Departures", "DEP", {"DP", "ODP"}),
+    ("dp", "Departures", "DEP", {"DP", "ODP", "DAU"}),  # DAU: the notes for RNAV departures, "RNAV DP AAUP"
     ("apd", "Diagram", "DIAG", {"APD"}),
     ("lah", "LAHSO", "LAHSO", {"LAH"}),
-    ("dau", "Other", "OTH", {"DAU"}),
+    ("dau", "Other", "OTH", set()),  # only for codes that are not listed here
     ("min", "Minimums", "MIN", {"MIN"}),
     ("hot", "Hot spots", "HOT", {"HOT"}),
 ]
@@ -101,7 +101,9 @@ MIN_CHARTS_PER_CENTER = 100  # fewer than this suggests the FAA's data is incomp
 MAX_UNPLACED_AIRPORTS = 10  # airports with charts that match no center. More suggests a new FAA code
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
 CHECK_RETRY_SECONDS = (10, 30)  # seconds to wait before asking again about charts that did not open
-MAX_BROKEN_SAMPLES = 3  # sample charts that may fail to open. More suggests the FAA moved its files
+# The build asks the FAA for about 8 sample charts of each center. A few that do not open are only noted,
+# one for every 4 centers, so that one missing PDF does not keep the whole site on old charts.
+CENTERS_PER_BROKEN_CHART = 4
 MAX_MISSING_CHARTS = 10  # for an offline copy: listed by the FAA, but not on its server
 CORRECTION_AFTER_SECONDS = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
 

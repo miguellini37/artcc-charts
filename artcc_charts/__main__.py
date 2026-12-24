@@ -26,7 +26,7 @@ from pathlib import Path
 
 from . import offline
 from .checks import find_broken_charts, find_problems
-from .config import CENTERS, DEFAULT_CENTER, MAX_BROKEN_SAMPLES, SINGLE_CENTER_SITES
+from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, SINGLE_CENTER_SITES
 from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
@@ -41,11 +41,17 @@ MANIFEST_KEY = "files"
 # build.json records the cycle and each center's counts. Once all files are in place,
 # mark_site_files adds their names so a later build can protect files added by the user.
 def load_previous(out: Path) -> dict | None:
-    """Read the summary of the site already in the output folder, if there is one."""
+    """Read the summary of the site already in the output folder, if there is a usable one."""
     try:
-        return json.loads((out / "build.json").read_text(encoding="utf-8"))
+        summary = json.loads((out / "build.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
+    except ValueError:  # damaged
+        summary = None
+    if isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys():
+        return summary
+    print(f"Note: {out / 'build.json'} is damaged, so this build is not compared with the last one")
+    return None
 
 
 def site_entries(folder: Path) -> set[str]:
@@ -156,12 +162,20 @@ def is_safe_to_replace(folder: Path) -> bool:
         return True
     try:
         entries = site_entries(folder)
+    except (OSError, ValueError):
+        return False
+    damaged = False
+    try:
         summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
         if not isinstance(summary, dict) or not {"cycle", "centers"} <= summary.keys():
             return False
     except FileNotFoundError:
         summary = None  # a build that stopped partway has no build.json yet
-    except (OSError, ValueError):
+    except ValueError:
+        # A summary that was cut short says nothing, so the other files are checked as for a build
+        # that stopped partway. Refusing here would stop every later build.
+        summary, damaged = None, True
+    except OSError:
         return False
     if summary and MANIFEST_KEY in summary:
         listed = summary[MANIFEST_KEY]
@@ -179,7 +193,7 @@ def is_safe_to_replace(folder: Path) -> bool:
             allowed.update(f"dev/{entry}" for entry in site_entries(dev))
         return entries <= allowed
     allowed = legacy_site_entries(folder, summary, entries)
-    return allowed is not None and entries <= allowed
+    return allowed is not None and entries <= allowed | ({"build.json"} if damaged else set())
 
 
 def find_unsafe_folders(out: Path) -> list[Path]:
@@ -303,19 +317,19 @@ def main() -> int:
         print(f"Note: unknown FAA chart type {code!r} on {count} charts, shown under Other")
     for ident, center in data.unplaced:
         print(f"Note: {ident} left out, no matching center (FAA says {center or 'nothing'})")
+    for ident in data.unused_overrides:
+        print(f"Note: overrides.csv moves {ident}, but the FAA lists no charts there. Use the FAA identifier, such as DEN")
     print(f"{len(data.excluded)} airports left out because they are not under an ARTCC")
 
     # ---- 4. Checks ----
     found = find_problems(data, cycle, previous)
     if not found and not args.offline:  # an offline copy downloads them all instead
-        broken = find_broken_charts(data)
-        # The FAA lists a chart now and then whose PDF is not there. That must not hold back a whole
-        # cycle, so a few are only noted. Moved or renamed files make nearly every sample fail.
-        if len(broken) > MAX_BROKEN_SAMPLES:
-            found = [f"chart does not open: {name}" for name in broken]
+        broken = [f"chart does not open: {name}" for name in find_broken_charts(data)]
+        if len(broken) > len(data.centers) // CENTERS_PER_BROKEN_CHART:
+            found = broken
         else:
-            for name in broken:
-                print(f"Note: chart does not open at the FAA: {name}")
+            for text in broken:
+                print(f"Note: {text!r}")  # !r keeps text from the FAA on one line of the log
     if found:
         print("FAILED checks:", *found, sep="\n  ", file=sys.stderr)
         print("The existing site was left as it is.", file=sys.stderr)

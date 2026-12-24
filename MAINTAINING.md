@@ -59,8 +59,8 @@ at the Console tab, where a JavaScript error shows its file and line.
 
 Pushing to either one updates its sites in a few minutes. Every publish is done by the
 workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder. If `dev`
-does not build, the live site still updates. The dev copy is marked at the bottom of each
-page, and saves its pins and preferences apart from the live site's.
+does not build, a change to `main` or a new cycle still updates the live site. The dev copy is
+marked at the bottom of each page, and saves its pins and preferences apart from the live site's.
 
 To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
 
@@ -147,16 +147,22 @@ saved: add a new name instead of changing a format, or convert the old data.
 
 ## If a build fails
 
-On GitHub, a failed run opens an issue named "The site update failed" with a link to its log
-(see `.github/report-update.sh`). The log shows one of these messages.
+On GitHub, a failed run opens an issue with a link to its log (see `.github/report-update.sh`).
+"The daily chart check failed" is about a scheduled run. The next one tries again by itself.
+"The site update failed" is about a change to `main` or `dev`. If the cause has passed, choose
+**Re-run failed jobs** on the page of the log. The log shows one of these messages.
 
 | Message | Usual meaning |
 | --- | --- |
 | `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
 | `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
+| `the FAA index says the cycle ends ...` | The dates in the FAA's index do not add up, so the warning about expired charts could come too late |
+| `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py` and `MAX_CSV_BYTES` in `parse.py` |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
+| `Note: 'chart does not open: ...'` | Not a failure. The FAA lists a chart that it has not posted. The site is published anyway |
+| `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
 
