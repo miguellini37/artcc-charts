@@ -6,33 +6,14 @@
   const PIN_KEY = `${SAVED}pins`;
   const RECENT_KEY = `${SAVED}recent`;
   const ORDER_KEY = `${SAVED}center-order`;
-  const MENU_KEY = `${SAVED}menu-centers`;
+  const APPROACH_KEY = `${SAVED}approaches.`; // plus an airport: the approach kinds switched on there
+  const MANY_APPROACHES = 20; // with more than this, the approaches get switches
+  const FIRST_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them
   const RECENT_SHOWN = 8;
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   const $ = (id) => document.getElementById(id);
   const phone = matchMedia("(max-width: 760px)");
 
-  const make = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-
-  // Storage can be switched off in the browser. The site then works without memory.
-  const store = {
-    get(key) { try { return localStorage.getItem(key); } catch { return null; } },
-    set(key, value) { try { localStorage.setItem(key, value); } catch { /* not saved */ } },
-  };
-
-  const scripts = {};
-  const loadScript = (src) => scripts[src] ??= new Promise((resolve, reject) => {
-    const node = make("script");
-    node.src = src;
-    node.onload = resolve;
-    node.onerror = () => { delete scripts[src]; reject(new Error(`could not load ${src}`)); };
-    document.head.append(node);
-  });
   const chartsOf = async (center) => {
     if (!window.CHARTS[center]) await loadScript(`data/${center}.js`);
     return window.CHARTS[center];
@@ -51,15 +32,6 @@
   };
 
   // ---- Airport codes ----
-  // Pins, links and data always use the FAA identifier. Only what is shown changes.
-  // Each center has its own setting, which also applies to its airports in pins and search.
-  // Until someone uses the switch there, it follows the default from the Preferences page.
-  const CODES_KEY = `${SAVED}codes.`;
-  const DEFAULT_CODES_KEY = `${SAVED}default-codes`;
-  const codesFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
-  const codeOf = (center, id, icao = window.CHARTS[center]?.[id]?.icao) =>
-    codesFor(center) === "icao" && icao ? icao : id;
-
   function drawCodes() {
     const codes = codesFor(CENTER);
     document.querySelectorAll("[data-codes]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.codes === codes)));
@@ -70,18 +42,128 @@
     }
     drawEcho();
     const shown = document.querySelector("#viewer .title span");
-    if (shown && openChart) shown.textContent = chartTitle();
+    if (shown && openChart) shown.textContent = viewerTitle();
     drawPins();
   }
   document.querySelectorAll("[data-codes]").forEach((button) => {
     button.onclick = () => { store.set(CODES_KEY + CENTER, button.dataset.codes); drawCodes(); };
   });
 
+  // ---- Charts with several pages ----
+  // The FAA lists the later pages as charts of their own: AALLE FOUR (RNAV), CONT.1 is page 2.
+  const pageOf = (name) => {
+    const [, first, more] = name.match(/^(.+), CONT\.(\d+)$/) ?? [];
+    return first ? { name: first, page: Number(more) + 1 } : { name, page: 1 };
+  };
+  // Charts grouped into lists of their pages. A later page whose first page is missing stands alone.
+  function groupPages(charts) {
+    const groups = [];
+    for (const chart of charts) {
+      const { name, page } = pageOf(chart[1]);
+      const group = page > 1 && groups.find(([first]) => first[0] === chart[0] && first[1] === name);
+      if (group) group.push(chart); else groups.push([chart]);
+    }
+    return groups;
+  }
+  const pagesOf = (center, airport, chart) =>
+    groupPages(window.CHARTS[center][airport].charts).find((group) => group.includes(chart)) ?? [chart];
+
+  // Numbered links to each page of a chart, with the open one marked.
+  function pageLinks(center, airport, pages) {
+    const box = make("span", "pages");
+    box.append(...pages.map((chart) => {
+      const { name, page } = pageOf(chart[1]);
+      const link = chartLink(center, airport, chart, String(page));
+      link.setAttribute("aria-label", `${name}, page ${page}`);
+      if (sameChart(openChart, center, airport, chart)) link.setAttribute("aria-current", "page");
+      return link;
+    }));
+    return box;
+  }
+
+  // A real link, so that it can also be opened in a new tab.
+  function chartLink(center, airport, chart, text) {
+    const link = make("a", "", text);
+    link.href = (center === CENTER ? "" : `${center}.html`) + hashOf(airport, chart);
+    link.onclick = (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      view(center, airport, chart);
+    };
+    return link;
+  }
+
+  // ---- Kinds of approach ----
+  // Airports with many approaches get a switch for each kind. The first match counts.
+  const KINDS = [
+    ["CONV", "Converging approaches", /CONVERGING/],
+    ["SPEC", "Special ILS: CAT II, CAT III and SA CAT", /CAT I/],
+    ["RNP", "RNAV (RNP)", /\(RNP\)/],
+    ["GPS", "RNAV (GPS)", /^RNAV \(GPS\)/],
+    ["VIS", "Charted visual approaches", /VISUAL/],
+    ["ILS", "ILS, localizer and LDA", /^(HI-)?(ILS|LOC|LDA)/],
+    ["VOR", "VOR, TACAN and NDB", /^(HI-)?(VOR|TACAN|NDB)/],
+    ["OTH", "Other approaches", /^/],
+  ];
+  const KIND_ORDER = ["ILS", "SPEC", "CONV", "RNP", "GPS", "VOR", "VIS", "OTH"];
+  const kindOf = (name) => KINDS.find(([, , test]) => test.test(name))[0];
+
+  const unsavedKinds = {}; // by airport, used only while the browser blocks storage
+  function savedKinds() {
+    let list;
+    try { list = JSON.parse(store.get(APPROACH_KEY + airportId)); } catch { /* unreadable, so start as usual */ }
+    return Array.isArray(list) ? list : unsavedKinds[airportId];
+  }
+  function saveKinds(list, isUsual) {
+    const key = APPROACH_KEY + airportId;
+    const text = JSON.stringify(list);
+    if (isUsual) store.remove(key); else store.set(key, text);
+    unsavedKinds[airportId] = isUsual || store.get(key) === text ? undefined : list;
+    drawCharts();
+  }
+
+  // The approaches to show, and their switches. Up to MANY_APPROACHES are all shown, without switches.
+  function pickApproaches(groups) {
+    if (groups.length <= MANY_APPROACHES) return { shown: groups };
+    const present = KIND_ORDER.filter((kind) => groups.some(([[, name]]) => kindOf(name) === kind));
+    const first = present.filter((kind) => FIRST_KINDS.includes(kind));
+    const usual = first.length ? first : present;
+    const saved = savedKinds();
+    const on = saved ? present.filter((kind) => saved.includes(kind)) : usual;
+    const allOn = on.length === present.length;
+    const save = (kinds) => saveKinds(kinds, kinds.join() === usual.join());
+
+    const switches = make("span", "switches");
+    switches.setAttribute("role", "group");
+    switches.setAttribute("aria-label", "Kinds of approach to show");
+    const add = (kind, label, title, isOn, next) => {
+      const button = make("button", "", label);
+      button.title = title;
+      button.dataset.kind = kind;
+      button.setAttribute("aria-pressed", String(isOn));
+      button.onclick = () => {
+        save(next);
+        // The list was redrawn, so give keyboard users their place back.
+        document.querySelector(`.switches [data-kind="${kind}"]`)?.focus();
+      };
+      switches.append(button);
+    };
+    for (const kind of present) {
+      // Where all of a kind share a letter, as in RNAV (GPS) Y at DEN, the switch shows it. Only with room to spare.
+      const letters = new Set(groups.filter(([[, name]]) => kindOf(name) === kind).map(([[, name]]) => name.match(/\) ([S-Z]) /)?.[1]));
+      const letter = present.length < 5 && (kind === "RNP" || kind === "GPS") && letters.size === 1 ? [...letters][0] : undefined;
+      add(kind, letter ? `${kind} ${letter}` : kind, KINDS.find(([code]) => code === kind)[1], on.includes(kind),
+        present.filter((other) => (other === kind) !== on.includes(other)));
+    }
+    add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
+    return { shown: groups.filter(([[, name]]) => on.includes(kindOf(name))), switches };
+  }
+
   // ---- Current page state ----
   let airportId = null;
   let openChart = null; // { center, airport, chart }
   let filter = "all";
-  const chartTitle = () => `${codeOf(openChart.center, openChart.airport)} ${openChart.chart[1]}`;
+  const chartTitle = (name = openChart.chart[1]) => `${codeOf(openChart.center, openChart.airport)} ${name}`;
   const sameChart = (a, center, airport, chart) =>
     a && a.center === center && a.airport === airport && a.chart[0] === chart[0] && a.chart[1] === chart[1];
 
@@ -116,28 +198,47 @@
     const box = $("filters");
     box.hidden = present.size < 2;
     box.replaceChildren(...[["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {
-      const button = make("button", "", label);
+      const button = make("button", "", SITE.short[type] ?? label);
+      button.title = type === "all" ? "Show every chart" : `Show only ${label}`;
       button.setAttribute("aria-pressed", String(type === filter));
       button.onclick = () => { filter = type; drawFilters(); drawCharts(); };
       return button;
     }));
   }
 
+  // Splits an approach name so that its runway stays in one piece: ILS OR LOC / RWY 16L.
+  // CAT approaches split before the bracket instead, to fit on two lines.
+  const splitName = (name) => /^.{1,16} \([^)]*CAT[^)]*\)$/.test(name) ? name.replace(/ (?=\([^)]*CAT)/, "\n") : name.replace(/ (?=RWYS? )/, "\n");
+
+  function chartBox(pins, pages) {
+    const [type, name] = pages[0];
+    const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
+    const pinned = pages.find((chart) => pins.some((p) => pinMatches(p, CENTER, airportId, ...chart)));
+    const box = make("div", `chart t-${type}${open ? " active" : ""}`);
+    const words = make("div");
+    const link = chartLink(CENTER, airportId, pages[0], splitName(name));
+    link.className = "open";
+    words.append(link);
+    if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
+    box.append(words, pinButton(pins, open ?? pinned ?? pages[0]));
+    return box;
+  }
+
   function drawCharts() {
     if (!airportId) return;
     const pins = readPins();
-    $("charts").replaceChildren(...window.CHARTS[CENTER][airportId].charts
-      .filter((c) => filter === "all" || c[0] === filter)
-      .map((chart) => {
-        const [type, name] = chart;
-        const box = make("div", `chart t-${type}`);
-        if (name.length > 32) box.classList.add("long-name");
-        if (sameChart(openChart, CENTER, airportId, chart)) box.classList.add("active");
-        const open = make("button", "open", name);
-        open.onclick = () => view(CENTER, airportId, chart);
-        box.append(open, pinButton(pins, chart));
-        return box;
-      }));
+    const charts = window.CHARTS[CENTER][airportId].charts;
+    $("charts").replaceChildren(...Object.entries(SITE.types).flatMap(([type, label]) => {
+      const groups = groupPages(charts.filter((c) => c[0] === type));
+      if (!groups.length || (filter !== "all" && filter !== type)) return [];
+      const { shown, switches } = type === "iap" ? pickApproaches(groups) : { shown: groups };
+      const heading = make("div", `kind t-${type}`);
+      heading.append(make("h2", "", label), make("small", "", switches ? `${shown.length}/${groups.length}` : groups.length));
+      if (switches) heading.append(switches);
+      const boxes = make("div", "boxes");
+      boxes.append(...shown.map((pages) => chartBox(pins, pages)));
+      return [heading, boxes];
+    }));
   }
 
   function view(center, airport, chart) {
@@ -152,17 +253,26 @@
     drawPins();
   }
 
+  // The page buttons beside it show which page is open, so the title leaves that out.
+  const viewerTitle = () => {
+    const { center, airport, chart } = openChart;
+    return chartTitle(pagesOf(center, airport, chart).length > 1 ? pageOf(chart[1]).name : chart[1]);
+  };
+
   function drawViewer(url) {
     const title = make("div", "title");
-    title.append(make("span", "", chartTitle()));
-    const link = make("a", "", "Open at FAA");
+    const { center, airport, chart } = openChart;
+    const pages = pagesOf(center, airport, chart);
+    title.append(make("span", "", viewerTitle()));
+    if (pages.length > 1) title.append(make("span", "page-label", "Page:"), pageLinks(center, airport, pages));
+    const link = make("a", "at-faa", "Open at FAA");
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener";
     title.append(link);
     const pdf = make("object");
     pdf.type = "application/pdf";
-    pdf.data = url;
+    pdf.data = `${url}#navpanes=0`; // without the list of pages at the side, in Chrome and Edge
     pdf.setAttribute("aria-label", chartTitle());
     pdf.append(make("p", "", "This browser cannot show the chart here. Use the link above to open it at the FAA."));
     $("viewer").replaceChildren(title, pdf);
@@ -232,11 +342,11 @@
     button.title = label;
     button.setAttribute("aria-label", `${name}: ${label}`);
     button.innerHTML = PIN_ICON;
+    button.dataset.chart = `${type}/${slug(type, name)}`;
     button.onclick = () => {
-      const id = slug(type, name);
       cyclePin(chart);
       // The list was redrawn, so give keyboard users their place back.
-      [...document.querySelectorAll(".chart")].find((b) => slug(type, b.firstChild.textContent) === id && b.classList.contains(`t-${type}`))?.lastChild.focus();
+      document.querySelector(`.chart [data-chart="${button.dataset.chart}"]`)?.focus();
     };
     return button;
   }
@@ -307,49 +417,6 @@
     $("recent").replaceChildren(...recentNodes);
     $("recent").hidden = recentNodes.length === 0;
   }
-
-  // ---- Search ----
-  const results = $("results");
-  async function search() {
-    const query = $("search").value.trim().toUpperCase();
-    if (!query) { results.hidden = true; return; }
-    try { await loadScript("data/airports.js"); } catch {
-      results.replaceChildren(make("p", "", "Search could not load. Reload the page to try again."));
-      results.hidden = false;
-      return;
-    }
-    if (query !== $("search").value.trim().toUpperCase()) return;
-    // An exact identifier comes first wherever it is, then airports in this center.
-    const rank = ([id, icao, name, city]) =>
-      id === query || icao === query ? 0 : id.startsWith(query) || icao.startsWith(query) ? 1
-        : city.startsWith(query) || name.startsWith(query) ? 2 : `${city} ${name}`.includes(query) ? 3 : 9;
-    const found = window.AIRPORTS.map((a) => [rank(a), a]).filter(([r]) => r < 9)
-      .sort(([r, a], [s, b]) => (r > 0) - (s > 0) || (a[5] !== CENTER) - (b[5] !== CENTER) || r - s || (a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0)).slice(0, 12);
-    results.replaceChildren(...found.map(([, [id, icao, name, city, state, center, airspace]], i) => {
-      const link = make("a", i === 0 ? "selected" : "");
-      link.href = `${center}.html#${id}`;
-      link.append(make("span", `class-${airspace.toLowerCase()}`, codeOf(center, id, icao)), ` ${name} `,
-        make("small", "", [`${city}, ${state}`, icao && (codeOf(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
-      link.onclick = closeSearch;
-      return link;
-    }));
-    if (!found.length) results.append(make("p", "", "No airport with charts matches."));
-    results.hidden = false;
-  }
-  function closeSearch() { $("search").value = ""; results.hidden = true; }
-  $("search").oninput = search;
-  $("search").onkeydown = (event) => {
-    const links = [...results.querySelectorAll("a")];
-    const at = links.findIndex((a) => a.classList.contains("selected"));
-    if (event.key === "Escape") closeSearch();
-    else if (event.key === "Enter") links[at]?.click();
-    else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
-      event.preventDefault();
-      links[at]?.classList.remove("selected");
-      links[(at + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length].classList.add("selected");
-    }
-  };
-  document.addEventListener("click", (event) => { if (!event.target.closest(".search")) results.hidden = true; });
 
   // ---- Airport rows, links and page start ----
   function toggleEcho(open) {
@@ -429,12 +496,6 @@
     button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
     button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
   }
-  // The centers picked on the Preferences page, or none to list them all.
-  function pickedCenters() {
-    let list;
-    try { list = JSON.parse(store.get(MENU_KEY)); } catch { /* unreadable, so list them all */ }
-    return Array.isArray(list) ? list.filter((id) => Object.hasOwn(SITE.centers, id)) : [];
-  }
   let allCenters = false; // true once More is chosen
   function drawCenterMenu() {
     const byName = store.get(ORDER_KEY) === "name";
@@ -480,8 +541,7 @@
   }
 
   function checkExpiry() {
-    const late = Date.now() >= Date.parse(SITE.end);
-    $("cycle").classList.toggle("outside", late || Date.now() < Date.parse(SITE.start));
+    const late = markCycle(); // from footer.html
     $("expired").hidden = !late;
     if (late) $("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
   }
@@ -495,6 +555,7 @@
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
 
   store.set(`${SAVED}center`, CENTER);
+  setUpSearch(CENTER);
   drawCenterMenu();
   checkExpiry();
   openFromLink();

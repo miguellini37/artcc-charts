@@ -7,53 +7,87 @@
 {% include "head.html" %}
 </head>
 <body class="home">
+<header>
+  <div class="bar menu"><a class="back" href="index.html">&lsaquo; Charts</a><h1>Preferences</h1><span class="saved" id="saved">Saved in this browser</span></div>
+</header>
 <main>
-<h1>Preferences</h1>
-<p>Changes save right away, in this browser only. <a href="index.html">Back to charts</a></p>
 <p id="storage-off" role="alert" hidden>This browser is blocking storage for this site, so preferences cannot be saved.</p>
 
-<fieldset>
-  <legend>Default airport codes</legend>
-  <label><input type="radio" name="codes" value="faa"> FAA, such as DEN</label>
-  <label><input type="radio" name="codes" value="icao"> ICAO, such as KDEN</label>
-  <p class="note">{% if single %}The FAA/ICAO switch above the airports overrides this.{% else %}The FAA/ICAO switch at the top of a center's page overrides this for that center.{% endif %}</p>
-  <div id="overrides" hidden>
+<section class="panel">
+  <div>
+    <h2 class="above" id="colors-title">Color scheme</h2>
+    <div class="schemes" role="radiogroup" aria-labelledby="colors-title">
+{% for value, name in [("blue", "Blue"), ("dark", "Dark"), ("light", "Light")] %}
+      <label class="scheme"><input type="radio" name="colors" value="{{ value }}"><span>
+        <span class="mini" data-colors="{{ value }}" aria-hidden="true">
+          <i><b class="class-b"></b><b class="class-c"></b><b class="class-d"></b><b class="class-d"></b></i>
+          <i><b class="t-iap"></b><b class="t-iap"></b><b class="t-iap"></b><b class="t-iap"></b><b class="t-star"></b><b class="t-star"></b></i>
+          <i></i>
+        </span>
+        <span class="scheme-name">{{ name }}</span>
+      </span></label>
+{% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="split">
+    <div>
+      <h2 id="codes-title">Airport codes</h2>
+      <p class="note">{% if single %}The FAA/ICAO switch above the airports overrides this.{% else %}The switch on a center's page overrides this for that center.{% endif %}</p>
+    </div>
+    <div class="seg" role="radiogroup" aria-labelledby="codes-title">
+      <label><input type="radio" name="codes" value="faa"><span>FAA, DEN</span></label>
+      <label><input type="radio" name="codes" value="icao"><span>ICAO, KDEN</span></label>
+    </div>
+  </div>
+  <div class="split" id="overrides" hidden>
     <p class="note"></p>
-    <button class="action">Use the default{% if not single %} for every center{% endif %}</button>
+    <button class="text-button">Use the default{% if not single %} for every center{% endif %}</button>
   </div>
-</fieldset>
+</section>
 
-<fieldset{% if single %} hidden{% endif %}>
-  <legend>Order of the ARTCC menu</legend>
-  <label><input type="radio" name="order" value="code"> By code, such as ZDV Denver</label>
-  <label><input type="radio" name="order" value="name"> By name, such as Denver ZDV</label>
-</fieldset>
-
-<fieldset{% if single %} hidden{% endif %}>
-  <legend>ARTCCs in the menu</legend>
-  <p class="note">Tick the ones you use, and the menu shows only those. The rest are under More at the end of the menu. With none ticked, it shows them all.</p>
-  <div id="menu-centers"></div>
-  <button class="action" id="menu-all" hidden>Untick all</button>
-</fieldset>
-
-<fieldset>
-  <legend>Color scheme</legend>
-  <label><input type="radio" name="colors" value="blue"> Blue</label>
-  <label><input type="radio" name="colors" value="dark"> Dark</label>
-  <label><input type="radio" name="colors" value="light"> Light</label>
-</fieldset>
-
-<h2>Stored data</h2>
-<p>This browser stores your pins, recent charts and airports, last center and preferences for this site.</p>
-<div id="clear">
-  <button class="action danger" id="clear-ask">Clear stored data</button>
-  <div id="clear-confirm" hidden>
-    <p>Clear all pins, recent charts and airports, and preferences? The flyer will show again too. This cannot be undone.</p>
-    <button class="action danger" id="clear-yes">Clear everything</button>
-    <button class="action" id="clear-no">Cancel</button>
+<section class="panel"{% if single %} hidden{% endif %}>
+  <div class="split">
+    <div>
+      <h2 id="order-title">ARTCC menu order</h2>
+      <p class="note">How centers are listed in the menu.</p>
+    </div>
+    <div class="seg" role="radiogroup" aria-labelledby="order-title">
+      <label><input type="radio" name="order" value="code"><span>ZDV Denver</span></label>
+      <label><input type="radio" name="order" value="name"><span>Denver ZDV</span></label>
+    </div>
   </div>
-  <p id="clear-done" role="status"></p>
-</div>
+  <div>
+    <div class="split above">
+      <div>
+        <h2 id="menu-title">ARTCCs in the menu</h2>
+        <p class="note">Pick the ones you use. The rest go under More. With none picked, all are shown.</p>
+      </div>
+      <button class="text-button" id="menu-all" hidden></button>
+    </div>
+    <div class="centers" id="menu-centers" role="group" aria-labelledby="menu-title"></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="split">
+    <div>
+      <h2>Stored data</h2>
+      <p class="note">Your pins, recent charts and airports, last center, approach switches and preferences.</p>
+    </div>
+    <div>
+      <button class="action danger" id="clear-ask">Clear stored data</button>
+      <div id="clear-confirm" hidden>
+        <p>Clear all of it? The flyer will show again too. This cannot be undone.</p>
+        <button class="action danger" id="clear-yes">Clear everything</button>
+        <button class="action" id="clear-no">Cancel</button>
+      </div>
+      <p id="clear-done" role="status"></p>
+    </div>
+  </div>
+</section>
 </main>
 {% include "footer.html" %}
 <noscript><p class="hint">This page needs JavaScript.</p></noscript>

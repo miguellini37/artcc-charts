@@ -13,7 +13,11 @@
 
   const get = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
   function change(action) {
-    try { action(localStorage); $("storage-off").hidden = true; return true; } catch { $("storage-off").hidden = false; return false; }
+    let worked = true;
+    try { action(localStorage); } catch { worked = false; }
+    $("storage-off").hidden = worked;
+    $("saved").hidden = !worked;
+    return worked;
   }
   const removeAll = (prefix) => change((storage) =>
     Object.keys(storage).filter((key) => key.startsWith(prefix)).forEach((key) => storage.removeItem(key)));
@@ -25,13 +29,24 @@
     box.value = id;
     box.onchange = () => saveMenu(menuBoxes.filter((other) => other.checked).map((other) => other.value));
     const label = document.createElement("label");
-    label.append(box, ` ${id} ${name}`);
+    const tile = document.createElement("span");
+    const code = document.createElement("b");
+    const words = document.createElement("small");
+    code.textContent = id;
+    words.textContent = name;
+    tile.append(code, " ", words);
+    label.append(box, tile);
     $("menu-centers").append(label);
     return box;
   });
+  function countPicked() {
+    const count = menuBoxes.filter((box) => box.checked).length;
+    $("menu-all").hidden = count === 0;
+    $("menu-all").textContent = `${count} picked. Clear`;
+  }
   function saveMenu(centers) {
     change((storage) => { if (centers.length) storage.setItem(MENU_KEY, JSON.stringify(centers)); else storage.removeItem(MENU_KEY); });
-    $("menu-all").hidden = centers.length === 0;
+    countPicked();
     $("clear-done").textContent = "";
   }
   $("menu-all").onclick = () => { saveMenu([]); draw(); menuBoxes[0].focus(); };
@@ -39,7 +54,7 @@
     let saved;
     try { saved = JSON.parse(get(MENU_KEY)); } catch { /* unreadable, so none are picked */ }
     menuBoxes.forEach((box) => { box.checked = Array.isArray(saved) && saved.includes(box.value); });
-    $("menu-all").hidden = !menuBoxes.some((box) => box.checked);
+    countPicked();
   }
 
   function draw() {

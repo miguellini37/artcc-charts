@@ -2,4 +2,14 @@
   <a href="index.html{% if not single %}#all{% endif %}">{{ site_name }}</a>
   <a href="preferences.html">Preferences</a>
   <a href="about.html">About</a>
+  <span id="cycle" title="Effective 0901Z on both dates">Cycle {{ cycle }}: {{ start.strftime('%b') }} {{ start.day }} to {{ end.strftime('%b') }} {{ end.day }}</span>
 </footer>
+<script>
+// Shows the cycle in red outside its dates. Tells whether it has ended.
+function markCycle() {
+  var now = Date.now(), late = now >= Date.parse("{{ end.isoformat() }}");
+  document.getElementById("cycle").classList.toggle("outside", late || now < Date.parse("{{ start.isoformat() }}"));
+  return late;
+}
+markCycle();
+</script>
