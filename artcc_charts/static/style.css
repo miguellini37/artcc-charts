@@ -270,14 +270,18 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 /* With "Dark chart" on: a layer over the PDF, below the viewer's toolbar, that changes the colors behind
    it. Clicks go through it. Each browser has its own PDF viewer, and app.js sets data-browser.
    Chrome and Edge allow the filter from templates/center.html here, but not on the PDF itself.
-   Firefox is the other way around. Safari allows only the simpler built-in filters. */
+   Safari gets the browser's own filters, which are simpler.
+   Firefox gets those on the PDF itself, because the chart disappears with the filter from the template.
+   They also change the viewer's toolbar and the space around the chart, so color-scheme asks the
+   viewer for its light look, which then turns dark with the chart.
+   Test Firefox by eye: screenshots taken by test tools can show the chart when the screen does not. */
 .dark-chart .pdf object { background: #282828; }
 .dark-chart .pdf::after { content: ""; position: absolute; inset: 0; pointer-events: none; -webkit-backdrop-filter: invert(0.91) hue-rotate(180deg); backdrop-filter: invert(0.91) hue-rotate(180deg); }
 /* The toolbar is 56px high. The last 12px are plain gray, which lets the filter find the thin gap below it. */
 .dark-chart[data-browser="chrome"] .pdf::after { top: 44px; backdrop-filter: url("#dark-chart"); }
 .dark-chart[data-browser="edge"] .pdf::after { top: 41px; backdrop-filter: url("#dark-chart"); }
 .dark-chart[data-browser="firefox"] .pdf::after { content: none; }
-.dark-chart[data-browser="firefox"] .pdf object { filter: url("#dark-chart"); }
+.dark-chart[data-browser="firefox"] .pdf object { background: #fff; color-scheme: light; filter: invert(0.91) hue-rotate(180deg); }
 
 /* ==== Footer ====
    Always in view. */
