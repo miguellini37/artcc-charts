@@ -8,6 +8,7 @@
     codes: { key: `${SAVED}default-codes`, fallback: "faa" },
     order: { key: `${SAVED}center-order`, fallback: "code" },
     colors: { key: `${SAVED}colors`, fallback: "dark" },
+    text: { key: `${SAVED}text-size`, fallback: "normal" },
   };
   const $ = (id) => document.getElementById(id);
 
@@ -58,7 +59,7 @@
   }
 
   function draw() {
-    applyColors(); // defined in head.html
+    applyLook(); // defined in head.html
     for (const [name, { key, fallback }] of Object.entries(SETTINGS)) {
       const inputs = [...document.getElementsByName(name)];
       const saved = inputs.find((input) => input.value === get(key));
@@ -73,7 +74,7 @@
 
   for (const [name, { key }] of Object.entries(SETTINGS)) {
     document.getElementsByName(name).forEach((input) => {
-      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyColors(); $("clear-done").textContent = ""; };
+      input.onchange = () => { change((storage) => storage.setItem(key, input.value)); applyLook(); $("clear-done").textContent = ""; };
     });
   }
   $("overrides").querySelector("button").onclick = () => { removeAll(CODES_KEY); draw(); };
