@@ -66,8 +66,8 @@ log. The issue closes by itself once the site is published again, or, for a fail
 the check works again. A run that never starts, such as during a GitHub outage, reports nothing.
 
 On GitHub, `.github/workflows/publish.yml` does all of this and publishes to GitHub
-Pages. In the repository's settings, set Pages to publish from GitHub Actions.
-`last-build.json` records the cycle that is online.
+Pages. In the repository's settings, set Pages to publish from GitHub Actions. To see which
+cycle is online, it reads `build.json` from the site itself, so it never commits anything.
 
 `.github/dependabot.yml` has GitHub open a pull request against `dev`, once a month, when Jinja
 or one of the GitHub actions has a newer version. It works once the file is on `main`.

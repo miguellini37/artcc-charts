@@ -62,12 +62,14 @@ workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder
 does not build, a change to `main` or a new cycle still updates the live site. The dev copy is
 marked at the bottom of each page, and saves its pins and preferences apart from the live site's.
 
-To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
+To make a change, branch from `dev` and open a pull request against `dev`. Do not commit straight to
+`dev` unless the site's owner agrees, and never to `main`. The owner merges the pull requests.
 
 ### Release dev to main
 
-1. Bring `main` into `dev`, so that the release holds only new work:
-   `git checkout dev && git pull && git merge origin/main && git push`
+1. Bring `main` into `dev`, so that the release holds only new work. Open a
+   [pull request from `main` to `dev`](https://github.com/mullaneywt/artcc-charts/compare/dev...main),
+   and merge it with **Create a merge commit**. Skip this if GitHub says there is nothing to compare.
 2. Try the changes on the dev copy.
 3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
    and list what changes for visitors.
@@ -75,9 +77,10 @@ To make a change, branch from `dev`, or commit to it, and open pull requests aga
    would make the next release conflict. Keep the `dev` branch.
 5. Check the live site once the publish run finishes.
 
-To undo a release, revert its merge commit on `main`, then bring `main` into `dev`.
+To undo a release, revert its merge commit on `main`, then bring `main` into `dev` as in step 1. Both go through pull requests.
 
-An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it too.
+An urgent fix can skip `dev`: branch from `main`, and open a pull request against `main` for the owner
+to merge. Then do step 1, so that `dev` has it too.
 
 ## Common changes
 
@@ -157,6 +160,7 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
 | `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
 | `the FAA index says the cycle ends ...` | The dates in the FAA's index do not add up, so the warning about expired charts could come too late |
+| `Could not read the summary of the site that is online` | The live site did not answer properly, so there was nothing to compare the new one with. Try later |
 | `... far larger than ...`, `redirected away from the FAA` | The FAA's server sent something it should not. Open the address in a browser. The limits are `MAX_BYTES` in `fetch.py` and `MAX_CSV_BYTES` in `parse.py` |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
 | `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
@@ -165,6 +169,10 @@ On GitHub, a failed run opens an issue with a link to its log (see `.github/repo
 | `Note: overrides.csv moves ...` | Not a failure. The airport in that line has no charts. Check its identifier |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |
+
+If a new cycle starts and no run appears under Actions at all, GitHub may have paused the schedule,
+which it does after 60 days without activity in the repository. Open Actions, choose **Update and
+publish charts**, choose **Enable workflow**, then **Run workflow**.
 
 ## Words used in the code
 
