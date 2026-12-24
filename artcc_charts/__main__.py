@@ -25,11 +25,11 @@ import time
 from pathlib import Path
 
 from . import offline
-from .checks import broken_samples, problems
+from .checks import find_broken_charts, find_problems
 from .config import CENTERS, DEFAULT_CENTER
 from .cycle import Cycle
 from .fetch import fetch_cycle
-from .parse import (combine, read_airports, read_airspace_classes, read_index, read_overrides)
+from .parse import (sort_airports_into_centers, read_airports, read_airspace_classes, read_index, read_overrides)
 from .render import write_site
 
 # The repository folder.
@@ -46,7 +46,7 @@ def load_previous(out: Path) -> dict | None:
         return None
 
 
-def is_ours(folder: Path) -> bool:
+def is_safe_to_replace(folder: Path) -> bool:
     """True if a folder can be replaced: it is missing, empty, or holds a site this script wrote."""
     if not folder.exists():
         return True
@@ -67,10 +67,10 @@ def is_ours(folder: Path) -> bool:
         return False
 
 
-def not_ours(out: Path) -> list[Path]:
+def find_unsafe_folders(out: Path) -> list[Path]:
     """List the folders a build would replace or delete that this script did not write."""
     beside = [out.with_name(out.name + ending) for ending in (".new", ".old")]
-    return [folder for folder in (out, *beside) if not is_ours(folder)]
+    return [folder for folder in (out, *beside) if not is_safe_to_replace(folder)]
 
 
 def clear_old_cycles(cache: Path, keep: set[str]) -> None:
@@ -81,8 +81,8 @@ def clear_old_cycles(cache: Path, keep: set[str]) -> None:
             shutil.rmtree(folder)
 
 
-def recover(out: Path) -> None:
-    """Put the old site back if an earlier run stopped between the two renames in swap_in."""
+def restore_interrupted_swap(out: Path) -> None:
+    """Put the old site back if an earlier run stopped between the two renames in replace_site."""
     old = out.with_name(out.name + ".old")
     if not out.exists() and load_previous(old):
         rename(old, out)
@@ -101,7 +101,7 @@ def rename(source: Path, target: Path) -> None:
             time.sleep(wait)
 
 
-def swap_in(new: Path, out: Path) -> None:
+def replace_site(new: Path, out: Path) -> None:
     """Replace the old site only once the new one is complete, and put it back if that fails."""
     old = out.with_name(out.name + ".old")
     if out.exists():
@@ -111,7 +111,7 @@ def swap_in(new: Path, out: Path) -> None:
     try:
         rename(new, out)
     except OSError:
-        recover(out)
+        restore_interrupted_swap(out)
         raise
     shutil.rmtree(old, ignore_errors=True)
 
@@ -143,7 +143,7 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown center: {', '.join(sorted(unknown))}")
     args.out = args.out.resolve()
-    blocked = not_ours(args.out)
+    blocked = find_unsafe_folders(args.out)
     if blocked:
         parser.error(f"{', '.join(map(str, blocked))} holds files that this script did not write, and building "
                      "would delete them. Choose a new or empty folder for --out.")
@@ -153,16 +153,16 @@ def main() -> int:
     if args.cycle == "next":
         cycle = cycle.next
     try:
-        recover(args.out)
+        restore_interrupted_swap(args.out)
     except OSError as error:
         print(f"FAILED: {error}\nClose any open files from {args.out}.old and run this again.", file=sys.stderr)
         return 1
     previous = load_previous(args.out)
     # True if the site in the output folder is what this run would build: the same cycle, the same
     # centers and the same kind, offline or not. --force always counts as different.
-    same = bool(previous) and previous["cycle"] == cycle.id and not args.force \
+    already_built = bool(previous) and previous["cycle"] == cycle.id and not args.force \
         and set(previous["centers"]) == set(args.centers) and ("offline" in previous) == args.offline
-    if same and not args.offline:  # an offline copy first looks for corrected charts
+    if already_built and not args.offline:  # an offline copy first looks for corrected charts
         print(f"Cycle {cycle.id} is already built. Nothing to do.")
         return 0
 
@@ -171,7 +171,7 @@ def main() -> int:
     try:
         files = fetch_cycle(cycle, args.cache)
         # read_airports returns two things, and the * passes them on as two arguments.
-        data = combine(
+        data = sort_airports_into_centers(
             read_index(files["metafile"]),
             *read_airports(files["airports"]),
             read_airspace_classes(files["airspace"]),
@@ -191,9 +191,9 @@ def main() -> int:
     print(f"{len(data.excluded)} airports left out because they are not under an ARTCC")
 
     # ---- 4. Checks ----
-    found = problems(data, cycle, previous)
+    found = find_problems(data, cycle, previous)
     if not found and not args.offline:  # an offline copy downloads them all instead
-        found = [f"chart does not open: {name}" for name in broken_samples(data)]
+        found = [f"chart does not open: {name}" for name in find_broken_charts(data)]
     if found:
         print("FAILED checks:", *found, sep="\n  ", file=sys.stderr)
         print("The existing site was left as it is.", file=sys.stderr)
@@ -203,7 +203,7 @@ def main() -> int:
     saved = None
     if args.offline:
         try:
-            saved = offline.gather(data, cycle, previous, args.out, args.cache, args.every_chart)
+            saved = offline.collect_charts(data, cycle, previous, args.out, args.cache, args.every_chart)
         except RuntimeError as error:
             print(f"FAILED: {error}\nThe existing copy was left as it is. Run this again to carry on.",
                   file=sys.stderr)
@@ -211,7 +211,7 @@ def main() -> int:
         for name in saved.missing:
             print(f"Note: {name} is not on the FAA's server, so it was not saved")
         # Same cycle, no new charts and the same list of old and missing ones: leave the folder alone.
-        if same and not saved.downloaded and saved.summary == previous["offline"]:
+        if already_built and not saved.downloaded and saved.summary == previous["offline"]:
             print(f"The offline copy of cycle {cycle.id} is up to date. Nothing to do.")
             return 0
 
@@ -222,8 +222,8 @@ def main() -> int:
         shutil.rmtree(new, ignore_errors=True)
         write_site(data, new, saved)
         if saved:
-            offline.place(saved, new)
-        swap_in(new, args.out)
+            offline.copy_charts_into_site(saved, new)
+        replace_site(new, args.out)
     except OSError as error:
         print(f"FAILED: {error}\nThe existing copy was kept. If a file or folder in it is open, close it "
               "and run this again.", file=sys.stderr)

@@ -72,6 +72,9 @@ On GitHub, `.github/workflows/publish.yml` does all of this and publishes to Git
 Pages. In the repository's settings, set Pages to publish from GitHub Actions.
 `last-build.json` records the cycle that is online.
 
+`.github/dependabot.yml` has GitHub open a pull request against `dev`, once a month, when Jinja
+or one of the GitHub actions has a newer version. It works once the file is on `main`.
+
 ## Branches
 
 - `main` is the live full site and the live ZDV site.

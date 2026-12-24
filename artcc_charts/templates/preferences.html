@@ -39,7 +39,7 @@
       <h2 id="text-title">Text size</h2>
       <p class="note">For every page. The buttons and spacing change with it.</p>
     </div>
-    <div class="seg" role="radiogroup" aria-labelledby="text-title">
+    <div class="choice-row" role="radiogroup" aria-labelledby="text-title">
       <label><input type="radio" name="text" value="smaller"><span>Smaller</span></label>
       <label><input type="radio" name="text" value="normal"><span>Normal</span></label>
       <label><input type="radio" name="text" value="larger"><span>Larger</span></label>
@@ -53,7 +53,7 @@
       <h2 id="codes-title">Airport codes</h2>
       <p class="note">{% if single %}The FAA/ICAO switch above the airports overrides this.{% else %}The switch on a center's page overrides this for that center.{% endif %}</p>
     </div>
-    <div class="seg" role="radiogroup" aria-labelledby="codes-title">
+    <div class="choice-row" role="radiogroup" aria-labelledby="codes-title">
       <label><input type="radio" name="codes" value="faa"><span>FAA, DEN</span></label>
       <label><input type="radio" name="codes" value="icao"><span>ICAO, KDEN</span></label>
     </div>
@@ -72,7 +72,7 @@
       <h2 id="order-title">ARTCC menu order</h2>
       <p class="note">How centers are listed in the menu.</p>
     </div>
-    <div class="seg" role="radiogroup" aria-labelledby="order-title">
+    <div class="choice-row" role="radiogroup" aria-labelledby="order-title">
       <label><input type="radio" name="order" value="code"><span>ZDV Denver</span></label>
       <label><input type="radio" name="order" value="name"><span>Denver ZDV</span></label>
     </div>

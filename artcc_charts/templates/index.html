@@ -15,14 +15,14 @@ function openCharts() {
 {% else %}
   // Reopen the last center used, unless the visitor asked for this list.
   try {
-    var last = localStorage.getItem(SAVED + "center");
+    var last = localStorage.getItem(STORAGE_PREFIX + "center");
     if (/^Z[A-Z]{2}$/.test(last) && location.hash !== "#all") location.replace(last + ".html");
   } catch (e) {}
 {% endif %}
 }
 // The flyer comes first, once per visit, until the visitor ticks "Don't show again".
 var showFlyer = true;
-try { showFlyer = !localStorage.getItem(SAVED + "flyer") && !sessionStorage.getItem(SAVED + "flyer"); } catch (e) {}
+try { showFlyer = !localStorage.getItem(STORAGE_PREFIX + "flyer") && !sessionStorage.getItem(STORAGE_PREFIX + "flyer"); } catch (e) {}
 if (!showFlyer) openCharts();
 </script>
 </head>
@@ -45,7 +45,7 @@ if (!showFlyer) openCharts();
   <div class="tiles" id="other-centers">
 {# counts has the number of airports of each center. #}
 {% for id, name in centers.items() %}
-    <a class="go" href="{{ id }}.html" data-tile="{{ id }}"><b>{{ id }}</b><span>{{ name }}</span><em>Last used</em><small>{{ counts[id].airports }}</small></a>
+    <a class="center-tile" href="{{ id }}.html" data-tile="{{ id }}"><b>{{ id }}</b><span>{{ name }}</span><em>Last used</em><small>{{ counts[id].airports }}</small></a>
 {% endfor %}
   </div>
 </section>

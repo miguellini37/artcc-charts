@@ -60,7 +60,7 @@ EXCLUDED_FACILITIES = {
 }
 
 # Other codes the FAA uses for a few airports, and the center to show them under.
-CENTER_FOR_CODE = {
+CENTER_FOR_OTHER_FAA_CODE = {
     "ZAP": "ZAN",  # Anchorage Oceanic, run by Anchorage: Adak, Shemya, Atka and others
     "ZAK": "ZOA",  # Oakland Oceanic, run by Oakland: Midway, Wake, Kwajalein and others
     # US airports worked by a Canadian center go under the nearest US one.
@@ -100,11 +100,11 @@ NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zi
 MIN_CHARTS_PER_CENTER = 100  # fewer than this suggests the FAA's data is incomplete
 MAX_UNPLACED_AIRPORTS = 10  # airports with charts that match no center. More suggests a new FAA code
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
-CHECK_WAITS = (10, 30)  # seconds to wait before asking again about charts that did not open
+CHECK_RETRY_SECONDS = (10, 30)  # seconds to wait before asking again about charts that did not open
 MAX_MISSING_CHARTS = 10  # for an offline copy: listed by the FAA, but not on its server
-CORRECTION_AFTER = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
+CORRECTION_AFTER_SECONDS = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
 
 # An offline copy downloads these every cycle. They cover many airports in one PDF, and
 # the FAA has changed some without marking them (hot spots and LAHSO in cycle 2613).
 # These are our own codes, from part 1 of CHART_TYPES.
-UNMARKED_TYPES = {"min", "hot", "lah"}
+ALWAYS_DOWNLOAD_TYPES = {"min", "hot", "lah"}

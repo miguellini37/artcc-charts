@@ -2,11 +2,11 @@
 
 The steps, as main() in __main__.py calls them:
 
-    read_index()              metafile.xml -> ChartIndex: airports with their charts
-    read_airports()           apt.zip      -> each airport's center, and which have a tower
-    read_airspace_classes()   cls_arsp.zip -> each airport's airspace class
-    read_overrides()          overrides.csv -> airports we move by hand
-    combine()                 all of these -> SiteData, which the pages are written from
+    read_index()                   metafile.xml  -> ChartIndex: airports with their charts
+    read_airports()                apt.zip       -> each airport's center, and which have a tower
+    read_airspace_classes()        cls_arsp.zip  -> each airport's airspace class
+    read_overrides()               overrides.csv -> airports we move by hand
+    sort_airports_into_centers()   all of these  -> SiteData, which the pages are written from
 
 "Ident" always means the FAA identifier (DEN), and "icao" the ICAO code (KDEN), which small
 airports do not have.
@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .config import CENTER_FOR_CODE, CENTERS, CHART_TYPES, EXCLUDED_FACILITIES
+from .config import CENTER_FOR_OTHER_FAA_CODE, CENTERS, CHART_TYPES, EXCLUDED_FACILITIES
 from .cycle import parse_faa_date
 
 # Lookups made from CHART_TYPES: display order by type, and type by FAA code.
@@ -54,7 +54,7 @@ class Airport:
     city: str
     state: str  # two letters
     charts: list[Chart] = field(default_factory=list)
-    airspace: str = "E"  # decides the color, and the row: E goes under the ECHO button
+    airspace_class: str = "E"  # decides the color, and the row: E goes under the ECHO button
 
 
 @dataclass
@@ -66,7 +66,7 @@ class ChartIndex:
     end: datetime
     airports: dict[str, Airport]  # by identifier
     unknown_types: Counter  # FAA chart codes missing from CHART_TYPES, and how many charts have each
-    changed: set[str]  # PDFs the FAA marks as added or changed since the cycle before
+    changed_pdfs: set[str]  # PDFs the FAA marks as added or changed since the cycle before
 
 
 @dataclass
@@ -80,7 +80,7 @@ class SiteData:
     excluded: list[tuple[str, str]]  # (airport, facility) under one of EXCLUDED_FACILITIES
     unplaced: list[tuple[str, str]]  # (airport, FAA code) that match no center we know
     unknown_types: Counter  # copied from ChartIndex, like the next one
-    changed: set[str]
+    changed_pdfs: set[str]
 
 
 def read_index(path: Path) -> ChartIndex:
@@ -125,7 +125,7 @@ def read_index(path: Path) -> ChartIndex:
         airports={ident: a for ident, a in airports.items() if a.charts},
         unknown_types=unknown,
         # From every record: airports share some PDFs, and only one of them may be marked.
-        changed={(record.findtext("pdf_name") or "").strip() for record in root.iter("record")
+        changed_pdfs={(record.findtext("pdf_name") or "").strip() for record in root.iter("record")
                  if (record.findtext("useraction") or "").strip()},
     )
 
@@ -207,17 +207,17 @@ def read_overrides(path: Path) -> dict[str, str]:
     return moves
 
 
-def combine(index: ChartIndex, responsible: dict[str, str], towered: set[str],
-            classes: dict[str, str], overrides: dict[str, str]) -> SiteData:
+def sort_airports_into_centers(index: ChartIndex, responsible: dict[str, str], towered: set[str],
+                               classes: dict[str, str], overrides: dict[str, str]) -> SiteData:
     """Put each airport under its center, and list the airports that are left out."""
     centers: dict[str, list[Airport]] = {center: [] for center in CENTERS}
     excluded, unplaced = [], []
     for airport in index.airports.values():
         # Like the ZDV site, group a towered airport in Class E or G with Class D.
-        airport.airspace = classes.get(airport.ident, "D" if airport.ident in towered else "E")
+        airport.airspace_class = classes.get(airport.ident, "D" if airport.ident in towered else "E")
         # Our own overrides win over the FAA's center. Then swap codes that are not ARTCCs, such as ZAP.
         center = overrides.get(airport.ident) or responsible.get(airport.ident, "")
-        center = CENTER_FOR_CODE.get(center, center)
+        center = CENTER_FOR_OTHER_FAA_CODE.get(center, center)
         if center in centers:
             centers[center].append(airport)
         elif center in EXCLUDED_FACILITIES:
@@ -227,6 +227,6 @@ def combine(index: ChartIndex, responsible: dict[str, str], towered: set[str],
     for airports in centers.values():
         # Identifiers made of letters first, as on the ZDV site.
         # Class B first, then C, D and E, each in alphabetical order.
-        airports.sort(key=lambda a: (a.airspace, a.ident[0].isdigit(), a.ident))
+        airports.sort(key=lambda a: (a.airspace_class, a.ident[0].isdigit(), a.ident))
     return SiteData(index.cycle, index.start, index.end, centers,
-                    sorted(excluded), sorted(unplaced), index.unknown_types, index.changed)
+                    sorted(excluded), sorted(unplaced), index.unknown_types, index.changed_pdfs)

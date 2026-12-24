@@ -36,7 +36,7 @@
   <nav class="bar" aria-label="Airports">
 {# Airports in Class B, C and D, then the ECHO button if there are others. #}
 {% for a in main_airports %}
-    <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
+    <button class="tab class-{{ a.airspace_class|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
 {% if echo_airports %}
     <span id="echo-recent" role="group" aria-label="Pinned and recent ECHO airports"></span>
