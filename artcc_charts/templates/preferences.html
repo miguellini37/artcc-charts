@@ -72,7 +72,8 @@
     {# The same buttons as above the charts. The names come from CHART_TYPES in config.py. #}
     <div class="choice-row many" role="radiogroup" aria-labelledby="type-title">
       <label title="Every chart"><input type="radio" name="type" value="all"><span>All</span></label>
-{% for code, label, short, _ in chart_types %}
+{# Not "Other", which has no FAA codes of its own and is normally empty. #}
+{% for code, label, short, faa_codes in chart_types if faa_codes %}
       <label title="{{ label }}"><input type="radio" name="type" value="{{ code }}"><span>{{ short }}</span></label>
 {% endfor %}
     </div>

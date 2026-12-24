@@ -75,6 +75,9 @@
   const airportIn = (center, id) => Object.hasOwn(window.CHARTS[center] ?? {}, id) ? window.CHARTS[center][id] : undefined;
 
   // ---- Chart identity ----
+  // The notes for RNAV departures were of the type "dau" until December 2026. Pins, recent charts and links
+  // from before still say so. This gives the type to look under now.
+  const currentType = (type, name) => type === "dau" && /^RNAV[ -]DP[ -]AAUP/i.test(name) ? "dp" : type;
   // Departures and arrivals carry a revision number in their name (AALLE FOUR).
   // Leaving it out lets links and pins follow a chart into the next revision.
   const REVISION = /\s(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE)(?=\s*(\(|,|$))/;
@@ -197,6 +200,7 @@
     ["VIS", "Charted visual approaches", /VISUAL/],
     ["ILS", "ILS, localizer and LDA", /^(HI-)?(ILS|LOC|LDA)/],
     ["VOR", "VOR, TACAN and NDB", /^(HI-)?(VOR|TACAN|NDB)/],
+    ["ILS", "", /^PRM AAUP/], // the notes for PRM approaches, listed with them. The tooltip is in the line above
     ["OTH", "Other approaches", /^/],
   ];
   // The order of the switches on the page.
@@ -467,7 +471,8 @@
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
     // Skip damaged entries, so that one cannot stop the page.
     return Array.isArray(list) ? list.filter((p) => p && Object.hasOwn(SITE.centers, p.center)
-      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string") : [];
+      && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string")
+      .map((p) => ({ ...p, type: currentType(p.type, p.name) })) : [];
   }
   // Pins that have not expired. The expired ones disappear from storage at the next change.
   const readPins = () => readList(PIN_KEY).filter((p) => !p.expires || p.expires > Date.now());
@@ -739,7 +744,8 @@
   function openFromLink() {
     let parts;
     try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
-    const [code, type, name] = parts;
+    const [code, linkedType, name] = parts;
+    const type = currentType(linkedType, name);
     if (!code) return;
     const airports = window.CHARTS[CENTER];
     // Accept an FAA identifier or an ICAO code. Keep an unknown one as it is, for the message.
