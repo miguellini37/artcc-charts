@@ -23,7 +23,7 @@ The site is written to `site/`. Open `site/index.html`, or upload the folder to 
 | `--centers ZDV` | Build only some centers, separated by commas. See below for one center |
 | `--cycle next` | Build the coming cycle early, with `--out` to keep it apart |
 | `--force` | Rebuild a cycle that is already built |
-| `--out FOLDER` | Write the site somewhere else |
+| `--out FOLDER` | Write the site somewhere else. The folder must be new, empty, or a site built earlier |
 
 ## Make a site for one center
 
@@ -112,4 +112,4 @@ saved: add a new name instead of changing a format, or convert the old data.
 
     python -m unittest
 
-The tests use made-up data and need no network.
+The tests use made-up data and need no network. GitHub also runs them on every pull request.

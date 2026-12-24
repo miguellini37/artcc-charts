@@ -74,3 +74,4 @@ NASR_URL = "https://nfdc.faa.gov/webContent/28DaySub/extra/{date}_{group}_CSV.zi
 MIN_CHARTS_PER_CENTER = 100
 MAX_UNPLACED_AIRPORTS = 10
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
+CHECK_WAITS = (10, 30)  # seconds to wait before asking again about charts that did not open
