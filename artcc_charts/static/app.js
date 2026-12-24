@@ -30,7 +30,7 @@
 //   The data files hold each chart as a shorter list, [type, name, pdf]. nameChartParts converts them.
 //   SITE.types and SITE.short hold the headings and button labels from CHART_TYPES in config.py.
 //
-// TAKE CARE with anything stored in visitors' browsers. README.md lists it under "What visitors'
+// TAKE CARE with anything stored in visitors' browsers. MAINTAINING.md lists it under "What visitors'
 // browsers save". A changed name or format would lose people's pins, so also read the old one.
 (() => {
   // ---- Settings ----

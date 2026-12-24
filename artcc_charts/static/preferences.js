@@ -5,7 +5,7 @@
 //   1. Add its radio buttons to templates/preferences.html, all with the same new name="...".
 //   2. Add a line to SETTINGS below with that name. Saving and showing it then work by themselves.
 //   3. Read the key where the setting should have an effect, such as in app.js.
-//   4. List the key in README.md, under "What visitors' browsers save".
+//   4. List the key in MAINTAINING.md, under "What visitors' browsers save".
 (() => {
   const PREFIX = STORAGE_PREFIX; // from head.html. Every key this site stores starts with it
   const CODES_KEY = `${STORAGE_PREFIX}codes.`; // plus a center: that center's own choice

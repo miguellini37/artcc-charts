@@ -119,7 +119,7 @@ def replace_site(new: Path, out: Path) -> None:
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
     # ---- 1. Options ----
-    # To add one, add it here, use it below as args.name, and describe it in README.md.
+    # To add one, add it here, use it below as args.name, and describe it in BUILDING.md.
     parser = argparse.ArgumentParser(prog="artcc_charts", description=(
         "Build the charts site for the current FAA cycle. Safe to run every day: "
         "it does nothing if the site is already up to date."))

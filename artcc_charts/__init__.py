@@ -11,5 +11,5 @@ What each file does, in the order a build uses them:
     offline.py    Saves the chart PDFs too, only with --offline
     render.py     Writes the site, from templates/ and static/
 
-MAINTAINING.md, beside the README, lists common changes and where to make them.
+MAINTAINING.md lists common changes and where to make them. BUILDING.md covers running a build.
 """

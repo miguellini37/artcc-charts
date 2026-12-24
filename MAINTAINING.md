@@ -1,8 +1,8 @@
 # Maintaining the site by hand
 
 This is for anyone who changes the code directly. It says where things are, how to try a
-change, and what to be careful with. The [README](README.md) covers building, publishing and
-releases. Examples use ZDV.
+change, what to be careful with, and how changes are released. [BUILDING.md](BUILDING.md) covers
+building and publishing, and the [README](README.md) is for the site's visitors. Examples use ZDV.
 
 ## How it fits together
 
@@ -33,7 +33,8 @@ The larger files start with a list of their contents.
 
 1. Start from `dev`: `git checkout dev && git pull && git checkout -b my-change`
 2. Edit the files.
-3. Run `python -m unittest`.
+3. Run `python -m unittest`. The tests use made-up data and need no network. GitHub also runs
+   them on every pull request.
 4. Build one center: `python -m artcc_charts --centers ZDV --force`. The first build of a
    cycle downloads about 10 MB from the FAA.
 5. Open `site/index.html` in a browser. Build and reload after each edit. With one center you see
@@ -43,6 +44,40 @@ The larger files start with a list of their contents.
 The tests do not cover the browser code. After changing JavaScript, HTML or CSS, click through a page
 yourself: open an airport and a chart, pin it, search, and reload. Press F12 and look
 at the Console tab, where a JavaScript error shows its file and line.
+
+## Branches and sites
+
+| Site | Address | Updated when |
+| --- | --- | --- |
+| Full site, every ARTCC | <https://mullaneywt.github.io/artcc-charts/> | `main` changes, or a new FAA cycle starts |
+| ZDV only | <https://mullaneywt.github.io/artcc-charts/zdv/> | The same |
+| Dev copy of the full site | <https://mullaneywt.github.io/artcc-charts/dev/> | `dev` changes too |
+| Dev copy of the ZDV site | <https://mullaneywt.github.io/artcc-charts/dev/zdv/> | `dev` changes too |
+
+- `main` is the live full site and the live ZDV site.
+- `dev` is where changes go first. It has its own copy of both.
+
+Pushing to either one updates its sites in a few minutes. Every publish is done by the
+workflow on `main`, which builds `main` and then puts `dev` in the `dev/` folder. If `dev`
+does not build, the live site still updates. The dev copy is marked at the bottom of each
+page, and saves its pins and preferences apart from the live site's.
+
+To make a change, branch from `dev`, or commit to it, and open pull requests against `dev`.
+
+### Release dev to main
+
+1. Bring `main` into `dev`, so that the release holds only new work:
+   `git checkout dev && git pull && git merge origin/main && git push`
+2. Try the changes on the dev copy.
+3. Open a [pull request from `dev` to `main`](https://github.com/mullaneywt/artcc-charts/compare/main...dev),
+   and list what changes for visitors.
+4. The site's owner approves it, and it is merged with **Create a merge commit**. Squashing
+   would make the next release conflict. Keep the `dev` branch.
+5. Check the live site once the publish run finishes.
+
+To undo a release, revert its merge commit on `main`, then bring `main` into `dev`.
+
+An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it too.
 
 ## Common changes
 
@@ -71,7 +106,7 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
 ## Be careful with
 
 - **Anything saved in visitors' browsers.** Renaming a `localStorage` key, or changing what it holds,
-  loses people's pins and preferences. The README lists them all. The codes in `CHART_TYPES`, `CENTERS`
+  loses people's pins and preferences. They are all listed below. The codes in `CHART_TYPES`, `CENTERS`
   and `APPROACH_KINDS` are saved too.
 - **Names used in two places.** The `id` and `data-` names in the templates are looked up in the
   JavaScript, and class names in the CSS. Search the whole project before you rename one.
@@ -79,6 +114,30 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
   `[type, name, PDF]`. Change both sides together.
 - **Failed checks.** When a build says `FAILED checks`, the site that is up stays as it is. Find out
   what changed in the FAA's data before you loosen a limit in `config.py`.
+
+## What visitors' browsers save
+
+The site saves these in `localStorage`. Each site keeps its own:
+the names start with `artcc-zdv.` on the ZDV site, and with `artcc-dev.` or `artcc-dev-zdv.`
+on the dev copies. Changes must keep reading what earlier versions
+saved: add a new name instead of changing a format, or convert the old data.
+
+| Name | Holds |
+| --- | --- |
+| `artcc.pins` | Pinned charts: center, airport, type, name, expiry (none if long-term) |
+| `artcc.recent` | Opened charts: center, airport, type, name, times opened and added |
+| `artcc.echo.ZDV` | Opened ECHO airports, newest first, for each center |
+| `artcc.echo-pins.ZDV` | Pinned ECHO airports: airport, expiry, for each center |
+| `artcc.codes.ZDV` | `faa` or `icao`, for each center where the switch was used |
+| `artcc.default-codes` | `faa` or `icao` |
+| `artcc.center-order` | `code` or `name` |
+| `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
+| `artcc.pages` | Page last opened of each chart with several pages, if not the first |
+| `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
+| `artcc.colors` | `blue`, `dark` or `light` |
+| `artcc.text-size` | `smaller`, `normal` or `larger` |
+| `artcc.center` | The last center opened |
+| `artcc.flyer` | `hidden` once "Don't show again" is ticked |
 
 ## If a build fails
 
