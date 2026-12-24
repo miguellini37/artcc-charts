@@ -101,6 +101,9 @@ MIN_CHARTS_PER_CENTER = 100  # fewer than this suggests the FAA's data is incomp
 MAX_UNPLACED_AIRPORTS = 10  # airports with charts that match no center. More suggests a new FAA code
 MAX_CENTER_SHRINK = 0.25  # share of its charts a center may lose in one cycle
 CHECK_RETRY_SECONDS = (10, 30)  # seconds to wait before asking again about charts that did not open
+# The build asks the FAA for about 8 sample charts of each center. A few that do not open are only noted,
+# one for every 4 centers, so that one missing PDF does not keep the whole site on old charts.
+CENTERS_PER_BROKEN_CHART = 4
 MAX_MISSING_CHARTS = 10  # for an offline copy: listed by the FAA, but not on its server
 CORRECTION_AFTER_SECONDS = 12 * 60 * 60  # seconds after a cycle was posted from which a changed chart is a correction
 
