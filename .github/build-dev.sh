@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Builds the dev branch into site/dev, beside the live site that was just built from main.
-# If dev does not build, the live site is published without it, unless DEV_REQUIRED is true.
-# publish.yml runs this, and sets DEV_REQUIRED when a change to dev started the run. It uses the
-# copy of this file on main.
+# Builds the dev branch into site/dev on its own runner. The assembly job later places it
+# beside the main site. If dev does not build, a placeholder is uploaded instead, unless
+# DEV_REQUIRED is true. publish.yml runs the copy of this file on main.
 #
 # There is no "set -e", because a failure in build() is dealt with at the bottom.
 set -uo pipefail
 
-# Puts dev in a folder of its own, tests it, and builds it there. && stops at the first step that fails.
+# Puts dev in a folder of its own, tests it, and builds it there. && stops at the first failure.
 build() {
   git fetch --quiet --depth 1 origin dev &&
     git worktree add --quiet --force --detach dev-copy FETCH_HEAD &&
-    cp -a cache dev-copy/cache && # dev gets its own copy of the FAA files
+    { [ ! -d cache ] || cp -a cache dev-copy/cache; } &&
     cd dev-copy &&
     pip install --quiet -r requirements.txt &&
     python -m unittest &&
@@ -19,6 +18,7 @@ build() {
 }
 
 # The brackets around build keep its cd from changing the folder here.
+mkdir -p site || exit 1
 if (build) && mv dev-copy/site site/dev; then
   echo "Dev copy added"
 elif [ "${DEV_REQUIRED:-}" = true ]; then

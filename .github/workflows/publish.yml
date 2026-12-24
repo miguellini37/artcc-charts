@@ -1,11 +1,11 @@
-# Builds the site and puts it on GitHub Pages. It has three jobs: build, deploy, then report,
-# which opens an issue if either of the others failed.
+# Builds the main site and dev preview on separate runners, joins their files, then publishes.
+# The final job reports failures.
 #
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
 #
-# GitHub always runs the copy of this file on main. A change to it on dev has no effect until
-# it is released to main.
+# Scheduled and dev-triggered runs use the copy of this file on main. Run it manually on main.
+# A change to it on dev has no effect until it is released to main.
 name: Update and publish charts
 
 on:
@@ -19,6 +19,10 @@ on:
     branches: [main]
     # This workflow commits last-build.json itself, and must not start itself again.
     paths-ignore: [last-build.json, "**.md"]
+  workflow_run:
+    workflows: ["Publish the dev copy"]
+    types: [completed]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       for_dev:
@@ -33,15 +37,16 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-    # What the deploy job needs to know.
+    # What the later jobs need to know.
     outputs:
       built: ${{ steps.build.outputs.built }}
       summary: ${{ steps.build.outputs.summary }}
-      dev_failed: ${{ steps.build.outputs.dev_failed }}  # set by build-dev.sh
+      cycle: ${{ steps.cycle.outputs.id }}
     steps:
       # The long codes pin each action to an exact version, and the comment says which one. To update
       # one, change both, here and in test.yml.
@@ -68,23 +73,77 @@ jobs:
         id: build
         env:
           FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
-          DEV_REQUIRED: ${{ inputs.for_dev }}
         run: |
           mkdir -p site
           if [ -f last-build.json ]; then cp last-build.json site/build.json; fi
           python -m artcc_charts $FORCE
           if [ -f site/index.html ]; then
-            bash .github/build-dev.sh
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.build.outputs.built == 'true'
+        with:
+          name: main-site
+          path: site
+          if-no-files-found: error
+
+  # Dev code runs in another job, with no access to the production site or its artifact.
+  dev:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      dev_failed: ${{ steps.preview.outputs.dev_failed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache
+          key: faa-${{ needs.build.outputs.cycle }}
+      - name: Build dev preview
+        id: preview
+        env:
+          DEV_REQUIRED: ${{ github.event_name == 'workflow_run' || inputs.for_dev }}
+        run: bash .github/build-dev.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-site
+          path: site/dev
+          if-no-files-found: error
+
+  # Only this job can join the production site and preview before the Pages upload.
+  assemble:
+    needs: [build, dev]
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: main-site
+          path: site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-site
+          path: site/dev
+      - run: test -f site/index.html && test -f site/dev/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
 
   deploy:
-    needs: build
+    needs: [build, assemble]
     if: needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -119,7 +178,7 @@ jobs:
   # Tells the owner about a failure, and closes that report once the site is published again.
   # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
   report:
-    needs: [build, deploy]
+    needs: [build, dev, assemble, deploy]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -131,9 +190,9 @@ jobs:
       - run: bash .github/report-update.sh
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD: ${{ needs.build.result }}
-          DEPLOY: ${{ needs.deploy.result }}
-          DEV_FAILED: ${{ needs.build.outputs.dev_failed }}
+          BUILD: ${{ (needs.dev.result == 'failure' || needs.dev.result == 'cancelled') && needs.dev.result || needs.build.result }}
+          DEPLOY: ${{ (needs.assemble.result == 'failure' || needs.assemble.result == 'cancelled') && needs.assemble.result || needs.deploy.result }}
+          DEV_FAILED: ${{ needs.dev.outputs.dev_failed }}
           STARTED_BY: ${{ github.event_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OWNER: ${{ github.repository_owner }}

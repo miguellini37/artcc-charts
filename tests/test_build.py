@@ -1,5 +1,6 @@
 """The cycle dates, the FAA file reader, the checks and the build command."""
 
+import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -147,6 +148,72 @@ class CommandTest(unittest.TestCase):
             (folder / "data").mkdir()
             (folder / "data" / "site.js").write_text("window.SITE={};")
             self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "data" / "site.js").write_text("window.SITE={")  # stopped during the write
+            self.assertTrue(cli.is_safe_to_replace(folder))
+
+    def test_added_files_in_generated_folders_are_not_deleted(self):
+        """A site marker does not make later files in site, site.new or site.old disposable."""
+        with tempfile.TemporaryDirectory() as name:
+            out = Path(name) / "site"
+            for used in (out, out.with_name("site.new"), out.with_name("site.old")):
+                with self.subTest(folder=used.name):
+                    (used / "data").mkdir(parents=True)
+                    (used / "build.json").write_text('{"cycle": "2612", "centers": {}}')
+                    (used / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+                    self.assertTrue(cli.is_safe_to_replace(used))  # an older build with no manifest
+                    (used / "personal.txt").write_text("keep")
+                    self.assertFalse(cli.is_safe_to_replace(used))
+                    self.assertIn(used, cli.find_unsafe_folders(out))
+                    with mock.patch("sys.argv", ["x", "--out", str(out)]), \
+                            mock.patch.object(cli, "fetch_cycle") as fetched, \
+                            mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        cli.main()
+                    self.assertFalse(fetched.called)
+                    self.assertEqual((used / "personal.txt").read_text(), "keep")
+                    (used / "personal.txt").unlink()
+                    cli.mark_site_files(used)
+                    self.assertTrue(cli.is_safe_to_replace(used))
+                    (used / "data" / "personal.txt").write_text("keep")
+                    self.assertFalse(cli.is_safe_to_replace(used))
+                    (used / "data" / "personal.txt").unlink()
+                    self.assertTrue(cli.is_safe_to_replace(used))
+
+    def test_older_offline_copy_accepts_only_its_listed_charts(self):
+        """An existing offline copy can update, but not delete a file added to charts."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "offline"
+            (folder / "data").mkdir(parents=True)
+            (folder / "charts").mkdir()
+            (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}},"offline":{}}')
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"},"faa":"https://aeronav.faa.gov/"};')
+            (folder / "data" / "ZDV.js").write_text(
+                '(window.CHARTS=window.CHARTS||{}).ZDV={"DEN":{"charts":[["iap","ILS","A.PDF"]]}};')
+            (folder / "charts" / "A.PDF").write_bytes(b"%PDF")
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (folder / "charts" / "personal.pdf").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(folder))
+
+    def test_generated_subsites_are_checked_too(self):
+        """An older single-center site and a later dev preview remain replaceable without losing added files."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "site"
+            (folder / "data").mkdir(parents=True)
+            centers = {code: {} for code in cli.CENTERS}
+            (folder / "build.json").write_text(json.dumps({"cycle": "2612", "centers": centers}))
+            (folder / "data" / "site.js").write_text('window.SITE={"centers":{}};')
+            sub = folder / "zdv"
+            (sub / "data").mkdir(parents=True)
+            (sub / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
+            (sub / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            cli.mark_site_files(folder)
+            dev = folder / "dev"
+            dev.mkdir()
+            (dev / "index.html").write_text(
+                "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment.\n")
+            self.assertTrue(cli.is_safe_to_replace(folder))
+            (dev / "personal.txt").write_text("keep")
+            self.assertFalse(cli.is_safe_to_replace(folder))
 
     def test_clears_only_old_cycles_from_the_cache(self):
         """Old FAA files are deleted, and other folders are kept, even one named like a cycle."""

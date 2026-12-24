@@ -73,6 +73,7 @@
 
   // Only airports in the data, not names that every object has, such as "constructor".
   const airportIn = (center, id) => Object.hasOwn(window.CHARTS[center] ?? {}, id) ? window.CHARTS[center][id] : undefined;
+  const missingOffline = (chart) => Boolean(SITE.missing?.includes(chart.pdf));
 
   // ---- Chart identity ----
   // Departures and arrivals carry a revision number in their name (AALLE FOUR).
@@ -163,7 +164,7 @@
     box.append(...pages.map((chart) => {
       const { name, page } = pageOf(chart.name);
       const link = chartLink(center, airport, chart, String(page));
-      link.setAttribute("aria-label", `${name}, page ${page}`);
+      link.setAttribute("aria-label", `${name}, page ${page}${missingOffline(chart) ? ", not saved offline" : ""}`);
       if (sameChart(openChart, center, airport, chart)) link.setAttribute("aria-current", "page");
       return link;
     }));
@@ -266,7 +267,9 @@
         present.filter((other) => (other === kind) !== on.includes(other)));
     }
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
-    return { shown: groups.filter(([{ name }]) => on.includes(kindOf(name))), switches };
+    // The open chart stays in the list while its kind is off, as after a pin or a recent chart.
+    const isOpen = (pages) => pages.some((chart) => sameChart(openChart, CENTER, airportId, chart));
+    return { shown: groups.filter((pages) => on.includes(kindOf(pages[0].name)) || isOpen(pages)), switches };
   }
 
   // ---- Current page state ----
@@ -348,6 +351,8 @@
     link.className = "open";
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
+    if (pages.some(missingOffline)) words.append(" ", make("small", "offline-missing", pages.every(missingOffline)
+      ? "Not saved in this offline copy" : "Some pages were not saved in this offline copy"));
     // The pin is for the page that is open, or else one that is pinned, or else the one that would open.
     box.append(words, pinButton(pins, open ?? pinned ?? last));
     return box;
@@ -378,7 +383,8 @@
   function openInViewer(center, airport, chart) {
     const url = SITE.base + encodeURIComponent(chart.pdf);
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
-    if (phone.matches) window.open(url, "_blank", "noopener");
+    if (phone.matches) window.open(missingOffline(chart) ? SITE.faa + encodeURIComponent(chart.pdf) : url,
+      "_blank", "noopener");
     openChart = { center, airport, chart };
     // Put the chart in the address, so that it can be copied, without adding a step for Back.
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
@@ -441,7 +447,14 @@
     link.href = SITE.faa ? SITE.faa + encodeURIComponent(chart.pdf) : url; // set in an offline copy
     link.target = "_blank";
     link.rel = "noopener";
-    title.append(darkChartButton(), link);
+    if (!missingOffline(chart)) title.append(darkChartButton());
+    title.append(link);
+    if (missingOffline(chart)) {
+      byId("viewer").replaceChildren(title, make("p", "hint",
+        "This chart was not available when the offline copy was saved. Try Open at FAA while online, or update the copy later."));
+      drawDarkChart();
+      return;
+    }
     // The browser's own PDF viewer. The text inside only shows if it has none.
     const pdf = make("object");
     pdf.type = "application/pdf";
@@ -565,12 +578,14 @@
       const box = make("span", `pin t-${pin.type} ${pin.expires ? "short" : "long"}`);
       const open = make("button");
       open.append(make("b", "", displayCode(pin.center, pin.airport)), ` ${chart ? chart.name : pin.name}`);
+      if (chart && missingOffline(chart)) open.append(" ", make("small", "", "Not saved offline"));
       if (pin.expires) {
         const hours = Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
         open.append(" ", make("small", "", `${hours}h`));
       }
       if (chart) {
-        open.title = pin.expires ? "Short-term pin" : "Long-term pin";
+        open.title = missingOffline(chart) ? "Not saved in this offline copy. Try at FAA while online."
+          : pin.expires ? "Short-term pin" : "Long-term pin";
         open.onclick = () => openInViewer(pin.center, pin.airport, chart);
         if (sameChart(openChart, pin.center, pin.airport, chart)) box.classList.add("active");
       } else {
@@ -594,7 +609,9 @@
       if (sameChart(openChart, center, airport, chart)) box.classList.add("active");
       const open = make("button");
       open.append(make("b", "", displayCode(center, airport)), ` ${chart.name}`);
-      open.title = "Recently opened";
+      if (missingOffline(chart)) open.append(" ", make("small", "", "Not saved offline"));
+      open.title = missingOffline(chart) ? "Not saved in this offline copy. Try at FAA while online."
+        : "Recently opened";
       open.onclick = () => openInViewer(center, airport, chart);
       const keep = make("button", "set-pin");
       keep.title = "Pin for 12 hours";
@@ -754,6 +771,23 @@
     else if (!phone.matches) openInViewer(CENTER, airportId, chart);
   }
 
+  // A phone cannot open a chart tab from a shared link without a click. Keep its chart visible.
+  function revealLinkedChartOnPhone() {
+    if (!phone.matches || !airportId) return;
+    let parts;
+    try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
+    const [code, type, name] = parts;
+    const airport = airportIn(CENTER, airportId);
+    if (!airport || ![airportId, airport.icao].includes(code?.toUpperCase())) return;
+    const chart = airport.charts.find((c) => c.type === type && (nameForLink(c.type, c.name) === name
+      || c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === name));
+    openChart = chart ? { center: CENTER, airport: airportId, chart } : null;
+    drawCharts();
+    drawPins();
+    if (type && !chart) byId("charts").prepend(make("p", "hint",
+      `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`));
+  }
+
   // Shows the red warning once the cycle has ended.
   function checkExpiry() {
     const late = markCycle(); // from footer.html
@@ -763,6 +797,7 @@
 
   // The part after # changed, by a link, by hand or by Back and Forward.
   window.addEventListener("hashchange", openFromLink);
+  window.addEventListener("hashchange", revealLinkedChartOnPhone);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
   const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); };
@@ -778,5 +813,6 @@
   checkExpiry();
   readDarkChart();
   openFromLink();
+  revealLinkedChartOnPhone();
   drawCodes();
 })();
