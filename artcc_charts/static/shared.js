@@ -2,7 +2,7 @@
 // Tools shared by the center pages (app.js) and the first page (index.js).
 //
 // The pages load their scripts in this order, and each uses what the ones before it made:
-//   head.html (in the page)  SAVED, the start of every storage key, and applyLook()
+//   head.html (in the page)  STORAGE_PREFIX, the start of every storage key, and applyLook()
 //   data/site.js             SITE: the cycle, the chart types and the centers
 //   data/ZDV.js              CHARTS.ZDV, only on a center's page
 //   shared.js                This file
@@ -44,19 +44,19 @@ const loadScript = (src) => scripts[src] ??= new Promise((resolve, reject) => {
 // Pins, links and data always use the FAA identifier. Only what is shown changes.
 // Each center has its own setting, which also applies to its airports in pins and search.
 // Until someone uses the switch there, it follows the default from the Preferences page.
-const CODES_KEY = `${SAVED}codes.`;
-const DEFAULT_CODES_KEY = `${SAVED}default-codes`;
+const CODES_KEY = `${STORAGE_PREFIX}codes.`;
+const DEFAULT_CODES_KEY = `${STORAGE_PREFIX}default-codes`;
 // "faa" or "icao" for a center.
-const codesFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
+const codeStyleFor = (center) => (store.get(CODES_KEY + center) ?? store.get(DEFAULT_CODES_KEY)) === "icao" ? "icao" : "faa";
 // The code to show for an airport: DEN or KDEN. Falls back to the FAA identifier if it has no ICAO
 // code. The last value can be left out for airports of a center whose charts are loaded.
-const codeOf = (center, id, icao = window.CHARTS?.[center]?.[id]?.icao) =>
-  codesFor(center) === "icao" && icao ? icao : id;
+const displayCode = (center, id, icao = window.CHARTS?.[center]?.[id]?.icao) =>
+  codeStyleFor(center) === "icao" && icao ? icao : id;
 
 // The centers picked on the Preferences page, or none to list them all.
 function pickedCenters() {
   let list;
-  try { list = JSON.parse(store.get(`${SAVED}menu-centers`)); } catch { /* unreadable, so list them all */ }
+  try { list = JSON.parse(store.get(`${STORAGE_PREFIX}menu-centers`)); } catch { /* unreadable, so list them all */ }
   return Array.isArray(list) ? list.filter((id) => Object.hasOwn(SITE.centers, id)) : [];
 }
 
@@ -84,24 +84,26 @@ function setUpSearch(here) {
   function airportLinks(query) {
     // An exact identifier comes first wherever it is, then airports in this center.
     // How well an airport matches. Lower is better, and 9 means not at all.
-    const rank = ([id, icao, name, city]) =>
+    const rank = ({ id, icao, name, city }) =>
       id === query || icao === query ? 0 // the whole code
         : id.startsWith(query) || icao.startsWith(query) ? 1 // the start of a code
           : city.startsWith(query) || name.startsWith(query) ? 2 // the start of the city or name
             : `${city} ${name}`.includes(query) ? 3 // anywhere in them
               : 9;
-    return window.AIRPORTS.map((a) => [rank(a), a]).filter(([r]) => r < 9)
+    return window.AIRPORTS
+      .map(([id, icao, name, city, state, center, airspace]) => ({ id, icao, name, city, state, center, airspace }))
+      .map((airport) => [rank(airport), airport]).filter(([r]) => r < 9)
       // Each line only decides when the ones before it are equal. r and s are the ranks of a and b.
       .sort(([r, a], [s, b]) =>
         (r > 0) - (s > 0) // exact codes first
-        || (a[5] !== here) - (b[5] !== here) // then airports in this center
+        || (a.center !== here) - (b.center !== here) // then airports in this center
         || r - s // then the better match
-        || (a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0)) // then Class B before C, D and E
-      .map(([, [id, icao, name, city, state, center, airspace]]) => {
+        || (a.airspace < b.airspace ? -1 : a.airspace > b.airspace ? 1 : 0)) // then Class B before C, D and E
+      .map(([, { id, icao, name, city, state, center, airspace }]) => {
         const link = make("a");
         link.href = `${center}.html#${id}`;
-        link.append(make("span", `class-${airspace.toLowerCase()}`, codeOf(center, id, icao)), ` ${name} `,
-          make("small", "", [`${city}, ${state}`, icao && (codeOf(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
+        link.append(make("span", `class-${airspace.toLowerCase()}`, displayCode(center, id, icao)), ` ${name} `,
+          make("small", "", [`${city}, ${state}`, icao && (displayCode(center, id, icao) === id ? icao : id), center].filter(Boolean).join(" · ")));
         return link;
       });
   }

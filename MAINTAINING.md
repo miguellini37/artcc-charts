@@ -58,8 +58,8 @@ at the Console tab, where a JavaScript error shows its file and line.
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
-| Which approaches show first at busy airports | `FIRST_KINDS` and `MANY_APPROACHES` in `static/app.js` |
-| How approaches are sorted into kinds | `KINDS` in `static/app.js` |
+| Which approaches show first at busy airports | `DEFAULT_APPROACH_KINDS` and `MANY_APPROACHES` in `static/app.js` |
+| How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | Add a color scheme | `static/style.css` and `templates/preferences.html` |
 | The flyer | `static/flyer.webp` and `templates/flyer-image.html` |
@@ -72,7 +72,7 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
 
 - **Anything saved in visitors' browsers.** Renaming a `localStorage` key, or changing what it holds,
   loses people's pins and preferences. The README lists them all. The codes in `CHART_TYPES`, `CENTERS`
-  and `KINDS` are saved too.
+  and `APPROACH_KINDS` are saved too.
 - **Names used in two places.** The `id` and `data-` names in the templates are looked up in the
   JavaScript, and class names in the CSS. Search the whole project before you rename one.
 - **The data files.** `render.py` writes lists that the JavaScript reads by position, such as
@@ -87,7 +87,7 @@ The flyer picture also shows some of these numbers, such as the 12 hours and the
 | `could not download ...` | The FAA's server is down, or a cycle's files are not posted yet. Try later |
 | `asked for cycle ... but the FAA index is cycle ...` | The FAA's files do not match the date yet. The later runs of the day try again |
 | `... no longer has columns: ...` | The FAA renamed a column in its airport files. Update the names in `parse.py` |
-| `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_CODE` in `config.py` |
+| `... airports have no center` | Often a new FAA code. Add it to `CENTER_FOR_OTHER_FAA_CODE` in `config.py` |
 | `chart does not open: ...` | The FAA's server is slow, or it moved its PDFs. If it lasts, check `CHART_BASE` in `config.py` |
 | `holds files that this script did not write` | `--out` points at a folder with other files. Choose a new or empty one |
 | `Note: unknown FAA chart type ...` | Not a failure. Add the code to the right line of `CHART_TYPES` |

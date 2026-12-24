@@ -190,7 +190,7 @@ def last_changed(url: str, connection: Connection) -> float | None:
     raise AssertionError("unreachable")
 
 
-def check_kind(path: Path) -> None:
+def reject_wrong_file(path: Path) -> None:
     """Delete a file that is not what the FAA should have sent, such as an error page, so a later run gets it again."""
     if path.suffix == ".zip":
         good = zipfile.is_zipfile(path)
@@ -213,7 +213,7 @@ def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
         "airspace": download(NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
     }
     for path in files.values():
-        check_kind(path)
+        reject_wrong_file(path)
     return files
 
 

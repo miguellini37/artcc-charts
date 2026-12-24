@@ -64,7 +64,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     base = CHART_BASE.format(cycle=data.cycle)
     # An offline copy opens charts from its own folder ("base"), keeps the FAA's address for the
     # "Open at FAA" link ("faa"), and lists the charts with old dates printed on them ("carried").
-    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.carried} if saved else {}
+    local = {"base": f"{offline.FOLDER}/", "faa": base, "carried": saved.kept_from_earlier_cycle} if saved else {}
     _script(out / "data" / "site.js", "window.SITE=", {
         "cycle": data.cycle,
         "start": data.start.isoformat(),
@@ -77,7 +77,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     })
     # One short list per airport. The browser reads these by position, so keep the order.
     _script(out / "data" / "airports.js", "window.AIRPORTS=", [
-        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace]
+        [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class]
         for center, airports in data.centers.items() for a in airports
     ])
 
@@ -101,8 +101,8 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],
             # The row at the top, and the ones behind the ECHO button.
-            main_airports=[a for a in airports if a.airspace != "E"],
-            echo_airports=[a for a in airports if a.airspace == "E"])
+            main_airports=[a for a in airports if a.airspace_class != "E"],
+            echo_airports=[a for a in airports if a.airspace_class == "E"])
         (out / f"{center}.html").write_text(page, encoding="utf-8")
 
     # ---- First page, other pages and the summary ----

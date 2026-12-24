@@ -49,36 +49,36 @@ class SwapTest(unittest.TestCase):
 
     def test_replaces_the_old_site(self):
         """Nothing is left over after a normal swap."""
-        cli.swap_in(self.new, self.out)
+        cli.replace_site(self.new, self.out)
         self.assertEqual(self.cycle(), "2613")
         self.assertFalse(self.old.exists() or self.new.exists())
 
     def test_waits_for_a_file_that_is_open_briefly(self):
         """A virus scanner may hold a file for a moment."""
         with self.block(self.out, self.new, times=2):
-            cli.swap_in(self.new, self.out)
+            cli.replace_site(self.new, self.out)
         self.assertEqual(self.cycle(), "2613")
 
     def test_old_site_stays_when_either_folder_is_busy(self):
         """Both renames can fail, and neither may lose the old site."""
         for busy in (self.out, self.new):
             with self.subTest(busy=busy.name), self.block(busy), self.assertRaises(PermissionError):
-                cli.swap_in(self.new, self.out)
+                cli.replace_site(self.new, self.out)
             self.assertEqual(self.cycle(), "2612")
 
     def test_next_run_recovers_a_swap_that_stopped_halfway(self):
         """If even putting it back fails, the next run does so before anything is deleted."""
         with self.block(self.new, self.old), self.assertRaises(PermissionError):
-            cli.swap_in(self.new, self.out)
+            cli.replace_site(self.new, self.out)
         self.assertFalse(self.out.exists())
-        cli.recover(self.out)
+        cli.restore_interrupted_swap(self.out)
         self.assertEqual(self.cycle(), "2612")
 
     def test_recovery_ignores_other_folders(self):
         """A folder that only happens to end in .old is not a site."""
         self.out.rename(self.old)
         (self.old / "build.json").unlink()
-        cli.recover(self.out)
+        cli.restore_interrupted_swap(self.out)
         self.assertFalse(self.out.exists())
 
     @unittest.skipUnless(os.name == "nt", "only Windows refuses this")
@@ -86,9 +86,9 @@ class SwapTest(unittest.TestCase):
         """The same, with files that really are open."""
         for busy in (self.out, self.new):
             with self.subTest(busy=busy.name), open(busy / "charts" / "A.PDF"), self.assertRaises(PermissionError):
-                cli.swap_in(self.new, self.out)
+                cli.replace_site(self.new, self.out)
             self.assertEqual(self.cycle(), "2612")
-        cli.swap_in(self.new, self.out)
+        cli.replace_site(self.new, self.out)
         self.assertEqual(self.cycle(), "2613")
 
 

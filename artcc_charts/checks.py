@@ -1,6 +1,6 @@
 """Checks a build must pass before it replaces the site that is already up.
 
-The limits are in config.py. To add a check, append a message to `found` in problems(): any
+The limits are in config.py. To add a check, append a message to `found` in find_problems(): any
 message there stops the build, is printed, and leaves the existing site as it is.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .config import (CHART_BASE, CHECK_WAITS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
+from .config import (CHART_BASE, CHECK_RETRY_SECONDS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
                      MIN_CHARTS_PER_CENTER)
 from .cycle import Cycle
 from .fetch import is_pdf
@@ -29,7 +29,7 @@ def summarize(data: SiteData) -> dict:
     }
 
 
-def problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
+def find_problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
     """List the reasons not to publish: wrong cycle, too few charts, or airports without a center."""
     found = []
     # The date on this computer and the FAA's own index must agree on the cycle.
@@ -54,7 +54,7 @@ def problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
     return found
 
 
-def broken_samples(data: SiteData) -> list[str]:
+def find_broken_charts(data: SiteData) -> list[str]:
     """Ask the FAA server for one chart of each type from every center."""
     # About 8 charts for each of 21 centers is enough to notice that the FAA has moved or
     # renamed its files, without asking about all 23,000 or so.
@@ -69,7 +69,7 @@ def broken_samples(data: SiteData) -> list[str]:
                 by_type.setdefault(chart.type, (center, airport.ident, chart))
         samples += by_type.values()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for wait in (0, *CHECK_WAITS):  # ask again only about the charts that failed
+        for wait in (0, *CHECK_RETRY_SECONDS):  # ask again only about the charts that failed
             if samples:
                 time.sleep(wait)
             # True or False for each sample, in the same order.

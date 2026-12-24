@@ -18,7 +18,7 @@ NOW = datetime(2026, 12, 23, 9, 0, tzinfo=UTC)
 
 def load(files, overrides=None):
     """Read a set of FAA files the way the build command does."""
-    return parse.combine(parse.read_index(files["metafile"]),
+    return parse.sort_airports_into_centers(parse.read_index(files["metafile"]),
                          *parse.read_airports(files["airports"]),
                          parse.read_airspace_classes(files["airspace"]), overrides or {})
 
@@ -59,7 +59,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual([c.type for c in data.centers["ZDV"][0].charts],
                          ["iap", "star", "star", "dp", "apd", "dau", "min"])
         self.assertEqual(data.centers["ZDV"][1].charts[0].type, "star")  # the FAA's new STR code
-        self.assertEqual([a.airspace for a in data.centers["ZDV"]], ["B", "C", "D", "E"])  # AKO has a tower
+        self.assertEqual([a.airspace_class for a in data.centers["ZDV"]], ["B", "C", "D", "E"])  # AKO has a tower
         self.assertEqual(data.excluded, [("HNL", "ZHN")])
         self.assertEqual(data.unplaced, [("NWR", "")])
         self.assertEqual(data.unknown_types["XYZ"], 1)
@@ -85,8 +85,8 @@ class ParseTest(unittest.TestCase):
         data = load(sample.write(self.folder))
         data.centers = {"ZDV": data.centers["ZDV"]}
         with mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
-            self.assertEqual(checks.problems(data, Cycle.at(NOW), None), [])
-            found = checks.problems(data, Cycle.at(NOW).next, {"centers": {"ZDV": {"charts": 100}}})
+            self.assertEqual(checks.find_problems(data, Cycle.at(NOW), None), [])
+            found = checks.find_problems(data, Cycle.at(NOW).next, {"centers": {"ZDV": {"charts": 100}}})
         self.assertEqual(len(found), 2)
 
 
@@ -105,7 +105,7 @@ class CommandTest(unittest.TestCase):
                 argv = ["x", "--out", str(out), "--cache", str(folder / "cache"), "--centers", "ZOB,ZDV,ZAN", *extra]
                 with mock.patch("sys.argv", argv), mock.patch.object(Cycle, "current", return_value=Cycle.at(NOW)), \
                         mock.patch.object(cli, "fetch_cycle", return_value=fetched) as fetch, \
-                        mock.patch.object(cli, "broken_samples", return_value=list(broken)), \
+                        mock.patch.object(cli, "find_broken_charts", return_value=list(broken)), \
                         mock.patch.object(checks, "MIN_CHARTS_PER_CENTER", 1):
                     return cli.main(), fetch.called
 
@@ -136,17 +136,17 @@ class CommandTest(unittest.TestCase):
         """Missing, empty, finished and half-written sites can be replaced. Other build.json files do not count."""
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name) / "site"
-            self.assertTrue(cli.is_ours(folder))
+            self.assertTrue(cli.is_safe_to_replace(folder))
             folder.mkdir()
-            self.assertTrue(cli.is_ours(folder))
+            self.assertTrue(cli.is_safe_to_replace(folder))
             (folder / "build.json").write_text('{"scripts": {}}')
-            self.assertFalse(cli.is_ours(folder))
+            self.assertFalse(cli.is_safe_to_replace(folder))
             (folder / "build.json").write_text('{"cycle": "2612", "centers": {}, "offline": {}}')
-            self.assertTrue(cli.is_ours(folder))
+            self.assertTrue(cli.is_safe_to_replace(folder))
             (folder / "build.json").unlink()
             (folder / "data").mkdir()
             (folder / "data" / "site.js").write_text("window.SITE={};")
-            self.assertTrue(cli.is_ours(folder))
+            self.assertTrue(cli.is_safe_to_replace(folder))
 
     def test_clears_only_old_cycles_from_the_cache(self):
         """Old FAA files are deleted, and other folders are kept, even one named like a cycle."""
@@ -176,7 +176,7 @@ class SampleTest(unittest.TestCase):
                         or url.endswith("09077AD.PDF") and asked.count(url) == 1)
 
         with mock.patch.object(checks, "is_pdf", side_effect=answer), mock.patch.object(checks.time, "sleep"):
-            found = checks.broken_samples(data)
+            found = checks.find_broken_charts(data)
         self.assertEqual(found, ["ZOB CLE AIRPORT DIAGRAM (CLEAD.PDF)"])
         self.assertEqual(len([url for url in asked if url.endswith("09077AD.PDF")]), 2)
         self.assertEqual(len([url for url in asked if url.endswith("ANCAD.PDF")]), 1)

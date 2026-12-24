@@ -6,7 +6,7 @@
   // Sorts the tiles into "Your centers" (picked on the Preferences page) and the rest.
   function drawCenters() {
     const picked = pickedCenters();
-    const last = store.get(`${SAVED}center`);
+    const last = store.get(`${STORAGE_PREFIX}center`);
     const tiles = [...document.querySelectorAll("[data-tile]")].sort((a, b) => a.dataset.tile < b.dataset.tile ? -1 : 1);
     for (const tile of tiles) {
       const id = tile.dataset.tile;
