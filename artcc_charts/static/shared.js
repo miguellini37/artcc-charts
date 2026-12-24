@@ -66,7 +66,12 @@ function pickedCenters() {
 function setUpSearch(here) {
   const input = document.getElementById("search");
   const results = document.getElementById("results");
-  const close = () => { input.value = ""; results.hidden = true; };
+  // What is typed now, in capitals, and what the results on the page were found for.
+  const typed = () => input.value.trim().toUpperCase();
+  let shownFor = null;
+  // True after Enter was pressed before the results were there, as when typing DEN and Enter quickly.
+  let openWhenFound = false;
+  const close = () => { input.value = ""; results.hidden = true; shownFor = null; };
 
   // Centers whose code or name starts with what was typed. Only on the first page.
   function centerLinks(query) {
@@ -110,9 +115,9 @@ function setUpSearch(here) {
 
   // Runs at every key press: finds the matches and shows the first 12.
   input.oninput = async () => {
-    const typed = () => input.value.trim().toUpperCase();
     const query = typed();
-    if (!query) { results.hidden = true; return; }
+    openWhenFound = false; // typing on takes back an Enter that is still waiting
+    if (!query) { results.hidden = true; shownFor = null; return; }
     try { await loadScript("data/airports.js"); } catch {
       results.replaceChildren(make("p", "", "Search could not load. Reload the page to try again."));
       results.hidden = false;
@@ -126,13 +131,18 @@ function setUpSearch(here) {
     results.replaceChildren(...links);
     if (!links.length) results.append(make("p", "", "No airport with charts matches."));
     results.hidden = false;
+    shownFor = query;
+    if (openWhenFound) { openWhenFound = false; links[0]?.click(); }
   };
   // Arrow keys move the highlight, Enter opens the highlighted result, and Escape clears the search.
   input.onkeydown = (event) => {
     const links = [...results.querySelectorAll("a")];
     const at = links.findIndex((a) => a.classList.contains("selected"));
     if (event.key === "Escape") close();
-    else if (event.key === "Enter") links[at]?.click();
+    else if (event.key === "Enter") {
+      // The results may still be on their way, most of all on the first search, which loads the airports.
+      if (shownFor === typed()) links[at]?.click(); else openWhenFound = Boolean(typed());
+    }
     else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
       event.preventDefault();
       links[at]?.classList.remove("selected");
