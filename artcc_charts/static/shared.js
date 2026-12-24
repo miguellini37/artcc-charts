@@ -21,6 +21,12 @@ const make = (tag, className, text) => {
   return node;
 };
 
+// Tells screen readers what changed elsewhere on the page. Nothing is seen on the screen.
+const announcer = make("p", "unseen");
+announcer.setAttribute("role", "status");
+document.body.append(announcer);
+const announce = (text) => { announcer.textContent = text; };
+
 // Storage can be switched off in the browser. The site then works without memory.
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -71,7 +77,24 @@ function setUpSearch(here) {
   const nothingFound = more.length
     ? "No airport with charts matches. Hawaii, Guam, American Samoa, Puerto Rico and the Virgin Islands are not on this site."
     : `No airport with charts in ${only} matches.`;
-  const close = () => { input.value = ""; results.hidden = true; };
+  const close = () => { input.value = ""; hide(); };
+  // Describes the box and its list to screen readers: a list to pick from, whether it is open, and the
+  // highlighted result, which the arrow keys move while the cursor stays in the box.
+  results.setAttribute("role", "listbox");
+  results.setAttribute("aria-label", "Search results");
+  for (const [name, value] of Object.entries({ role: "combobox", "aria-controls": "results", "aria-autocomplete": "list", "aria-expanded": "false" })) {
+    input.setAttribute(name, value);
+  }
+  const hide = () => { results.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+  const show = () => { results.hidden = false; input.setAttribute("aria-expanded", "true"); };
+  // Moves the highlight to a result.
+  function select(link) {
+    results.querySelectorAll("a").forEach((other) => {
+      other.classList.toggle("selected", other === link);
+      other.setAttribute("aria-selected", String(other === link));
+    });
+    input.setAttribute("aria-activedescendant", link.id);
+  }
 
   // Centers whose code or name starts with what was typed. Only on the first page.
   function centerLinks(query) {
@@ -126,20 +149,29 @@ function setUpSearch(here) {
   input.oninput = async () => {
     const typed = () => input.value.trim().toUpperCase();
     const query = typed();
-    if (!query) { results.hidden = true; return; }
+    if (!query) { hide(); return; }
     try { await loadScript("data/airports.js"); } catch {
       results.replaceChildren(make("p", "", "Search could not load. Reload the page to try again."));
-      results.hidden = false;
+      announce("Search could not load. Reload the page to try again.");
+      show();
       return;
     }
     // The visitor typed on while the airports were loading, and that key press shows its own results.
     if (query !== typed()) return;
     const links = [...centerLinks(query), ...airportLinks(query)].slice(0, 12);
-    links[0]?.classList.add("selected");
-    links.forEach((link) => { link.onclick = close; });
+    links.forEach((link, index) => {
+      link.onclick = close;
+      link.id = `result-${index}`;
+      link.setAttribute("role", "option");
+    });
     results.replaceChildren(...links);
-    if (!links.length) results.append(make("p", "", nothingFound));
-    results.hidden = false;
+    input.removeAttribute("aria-activedescendant");
+    if (links.length) select(links[0]);
+    else {
+      results.append(make("p", "", nothingFound));
+      announce(nothingFound);
+    }
+    show();
   };
   // Arrow keys move the highlight, Enter opens the highlighted result, and Escape clears the search.
   input.onkeydown = (event) => {
@@ -149,11 +181,10 @@ function setUpSearch(here) {
     else if (event.key === "Enter") links[at]?.click();
     else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && links.length) {
       event.preventDefault();
-      links[at]?.classList.remove("selected");
       // The % wraps around: down from the last goes to the first, and up from the first to the last.
-      links[(at + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length].classList.add("selected");
+      select(links[(at + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length]);
     }
   };
   // A click anywhere else hides the results.
-  document.addEventListener("click", (event) => { if (!event.target.closest(".search")) results.hidden = true; });
+  document.addEventListener("click", (event) => { if (!event.target.closest(".search")) hide(); });
 }

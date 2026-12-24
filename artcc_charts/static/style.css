@@ -50,7 +50,7 @@
   --warn: #f87171; /* warnings, and the DEV COPY label */
 
   /* Airport codes, by airspace class. Class E uses --text. */
-  --class-b: #ef4444; --class-c: #0284c7; --class-d: #22c55e;
+  --class-b: #f55f5f; --class-c: #0c98d8; --class-d: #22c55e;
 
   /* Chart types. The names are our codes from CHART_TYPES in config.py. */
   --apd: #22c55e; /* airport diagram */
@@ -120,6 +120,12 @@ body {
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+/* Text for screen readers only. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* "Skip to charts", out of view until the Tab key reaches it. */
+#skip { position: absolute; left: 6px; top: -60px; z-index: 20; padding: 6px 13px; border: 1px solid var(--line); background: var(--panel-background); color: var(--bright); }
+#skip:focus { top: 6px; }
+#list:focus { outline: none; }
 
 /* ==== Rows across the top ==== */
 .bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--bar-background); padding: calc(3px + 2 * var(--step)) calc(6px - 2 * var(--step)); }
@@ -159,7 +165,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
   background: var(--panel-background); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; font-size: calc(15px + var(--grow));
 }
 #results a, #results p { display: block; margin: 0; padding: 6px 10px; color: var(--text); text-decoration: none; }
-#results a:hover, #results a.selected { background: var(--hover); }
+/* The page color, not --hover, on which the red and blue codes would be hard to read. */
+#results a:hover, #results a.selected { background: var(--page); }
+#results a.selected { box-shadow: inset 3px 0 var(--link); }
 #results small { color: var(--muted); }
 
 /* ==== Pins ==== */
@@ -179,8 +187,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .pin.active > button:first-child { font-weight: 800; }
 .pin b { color: var(--bright); }
 .pin small { color: var(--muted); }
+.pin:is(.active, :hover) :is(small, button + button) { color: var(--text); }
 /* A pinned chart that is not in this cycle. */
 .pin.gone > button:first-child { text-decoration: line-through; color: var(--muted); }
+.pin > button + button { min-width: 24px; min-height: 24px; }
 .pin .set-pin { display: grid; place-items: center; }
 .pin .set-pin svg { width: 12px; }
 #clear-short { margin-left: auto; color: var(--muted); }
@@ -203,6 +213,8 @@ main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line);
 }
 #filters button:hover, .switches button:hover, .title .pages a:hover { color: var(--bright); }
 #filters button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
+/* A line under the ones that are on, as under the open airport, because the colors alone differ little. */
+#filters button[aria-pressed="true"], .switches button[aria-pressed="true"], #codes button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--mark); }
 /* The kinds of approach (ILS, RNP...), at the right end of the Approaches heading. */
 .switches { margin-left: auto; }
 .switches button[aria-pressed="true"] { background: var(--switch-on); color: var(--bright); }

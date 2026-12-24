@@ -49,6 +49,14 @@
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   // byId("charts") is short for document.getElementById("charts").
   const byId = (id) => document.getElementById(id);
+  // Puts new content in a part of the page. If a keyboard user was on a button or link there, the one in the
+  // same place gets the focus, because otherwise the browser would send them back to the top of the page.
+  function redraw(box, nodes) {
+    const controls = () => [...box.querySelectorAll("a, button")];
+    const at = controls().indexOf(document.activeElement);
+    box.replaceChildren(...nodes);
+    if (at >= 0) (controls()[at] ?? controls().at(-1))?.focus({ preventScroll: true });
+  }
   // True on narrow screens. Keep the width the same as in the last part of style.css.
   const phone = matchMedia("(max-width: 760px)");
 
@@ -318,6 +326,7 @@
     drawFilters();
     drawCharts();
     byId("list").scrollTop = 0;
+    announce(`${displayCode(CENTER, id)}, ${airport.name}, ${airport.charts.length} chart pages`);
     return true;
   }
 
@@ -344,7 +353,7 @@
     const shown = shownType();
     const box = byId("filters");
     box.hidden = present.size < 2;
-    box.replaceChildren(...[["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {
+    redraw(box, [["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {
       const button = make("button", "", SITE.short[type] ?? label);
       button.title = type === "all" ? "Show every chart" : `Show only ${label}`;
       button.setAttribute("aria-pressed", String(type === shown));
@@ -367,6 +376,7 @@
     const words = make("div");
     const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
+    if (open) link.setAttribute("aria-current", "true");
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
     // The pin is for the page that is open, or else one that is pinned, or else the one that would open.
@@ -380,7 +390,7 @@
     const pins = readPins();
     const charts = window.CHARTS[CENTER][airportId].charts;
     const only = shownType();
-    byId("charts").replaceChildren(...Object.entries(SITE.types).flatMap(([type, label]) => {
+    redraw(byId("charts"), Object.entries(SITE.types).flatMap(([type, label]) => {
       const groups = groupPages(charts.filter((c) => c.type === type));
       // Leave out types that the airport does not have, or that are filtered out.
       if (!groups.length || (only !== "all" && only !== type)) return [];
@@ -413,6 +423,7 @@
     drawViewer(url);
     drawCharts();
     drawPins();
+    announce(`Opened ${chartTitle()}`);
   }
 
   // The page buttons beside it show which page is open, so the title leaves that out.
@@ -632,10 +643,10 @@
       return box;
     });
     if (pins.some((p) => p.expires)) nodes.push(clearButton());
-    byId("pins").replaceChildren(...nodes);
     byId("pins").hidden = nodes.length === 0;
-    byId("recent").replaceChildren(...recentNodes);
+    redraw(byId("pins"), nodes);
     byId("recent").hidden = recentNodes.length === 0;
+    redraw(byId("recent"), recentNodes);
   }
 
   // ---- Airport rows ----
@@ -789,6 +800,8 @@
     if (late) byId("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
   }
 
+  // "Skip to charts" at the top. A button, because a link would replace the airport in the address.
+  byId("skip").onclick = () => byId("list").focus();
   // The part after # changed, by a link, by hand or by Back and Forward.
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
