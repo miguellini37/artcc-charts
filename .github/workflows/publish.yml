@@ -1,13 +1,23 @@
+# Builds the site and puts it on GitHub Pages. It has three jobs: build, deploy, then report,
+# which opens an issue if either of the others failed.
+#
+# It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
+# be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
+#
+# GitHub always runs the copy of this file on main. A change to it on dev has no effect until
+# it is released to main.
 name: Update and publish charts
 
 on:
   schedule:
+    # Minute, hour, then * for every day, month and weekday. Times are UTC.
     # FAA cycles take effect at 0901Z. The later runs cover a late or failed first one.
     - cron: "10 9 * * *"
     - cron: "40 10 * * *"
     - cron: "10 15 * * *"
   push:
     branches: [main]
+    # This workflow commits last-build.json itself, and must not start itself again.
     paths-ignore: [last-build.json, "**.md"]
   workflow_dispatch:
     inputs:
@@ -16,6 +26,7 @@ on:
         type: boolean
         default: false
 
+# One publish at a time. A new one waits for the one before it to finish.
 concurrency:
   group: publish
   cancel-in-progress: false
@@ -26,10 +37,14 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    # What the deploy job needs to know.
     outputs:
       built: ${{ steps.build.outputs.built }}
       summary: ${{ steps.build.outputs.summary }}
+      dev_failed: ${{ steps.build.outputs.dev_failed }}  # set by build-dev.sh
     steps:
+      # The long codes pin each action to an exact version, and the comment says which one. To update
+      # one, change both, here and in test.yml.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -45,6 +60,10 @@ jobs:
         with:
           path: cache
           key: faa-${{ steps.cycle.outputs.id }}
+      # A scheduled run only builds when there is a new cycle. It knows because last-build.json, the
+      # summary of the site that is online, goes where the build looks for the last one. The build
+      # then stops early without writing index.html, and the rest is skipped. Every other run uses
+      # --force. The summary is also what the checks compare the new number of charts with.
       - name: Build if there is a new FAA cycle
         id: build
         env:
@@ -96,3 +115,25 @@ jobs:
             git commit -m "Publish FAA cycle $(python3 -c 'import json; print(json.load(open("last-build.json"))["cycle"])')"
             git push || { git pull --rebase && git push; }
           fi
+
+  # Tells the owner about a failure, and closes that report once the site is published again.
+  # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
+  report:
+    needs: [build, deploy]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash .github/report-update.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.build.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          DEV_FAILED: ${{ needs.build.outputs.dev_failed }}
+          STARTED_BY: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}

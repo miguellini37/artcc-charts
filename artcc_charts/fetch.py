@@ -1,4 +1,17 @@
-"""Download FAA files, keeping copies so that a repeat run only asks whether they changed."""
+"""Download FAA files, keeping copies so that a repeat run only asks whether they changed.
+
+fetch_cycle() is the way in for a normal build. It gets three files:
+
+    metafile.xml   The chart index: every airport, its charts and their PDF names
+    apt.zip        Airport facts. We use the responsible center and the kind of tower
+    cls_arsp.zip   Which airports are in Class B, C or D airspace
+
+How a repeat download is avoided: each saved file is given the date the FAA last changed it. The
+next request sends that date back as If-Modified-Since, and the FAA answers 304 (not modified),
+without the file, if ours is still the latest.
+
+Connection and last_changed() are for the thousands of small PDFs of an offline copy.
+"""
 
 from __future__ import annotations
 
@@ -46,12 +59,15 @@ class Connection:
         """Prepare a connection, through a proxy if this computer uses one."""
         site = urlsplit(url)
         kind = http.client.HTTPSConnection if site.scheme == "https" else http.client.HTTPConnection
+        # The standard library reads the proxy from the environment, or from Windows or macOS settings.
         proxy = None if urllib.request.proxy_bypass(site.netloc) else urllib.request.getproxies().get(site.scheme)
         if not proxy:
             return kind(site.netloc, timeout=120)
         via = urlsplit(proxy if "://" in proxy else f"http://{proxy}")
+        # A proxy address may hold a name and password: http://name:password@host:port
         login = f"{unquote(via.username)}:{unquote(via.password or '')}" if via.username else ""
         connection = kind(via.hostname, via.port or 80, timeout=120)
+        # Connect to the proxy, which passes everything on to the FAA's server.
         connection.set_tunnel(site.netloc, headers={
             "Proxy-Authorization": f"Basic {b64encode(login.encode()).decode()}"} if login else {})
         return connection
@@ -61,6 +77,7 @@ class Connection:
         if self.http is None:
             self.http = self._connect(url)
         site = urlsplit(url)
+        # On an open connection, a request names only the path, not the whole address.
         self.http.request(method, site.path + (f"?{site.query}" if site.query else ""), headers={**HEADERS, **headers})
         return self.http.getresponse()
 
@@ -68,6 +85,7 @@ class Connection:
     def open(self, url: str, method: str = "GET", **headers: str):
         """Give the open response, like _open. After any problem, the next request connects again."""
         try:
+            # An error on a connection used before may only mean that it went stale. On a new one it is real.
             reused = self.http is not None
             try:
                 response = self._send(url, method, headers)
@@ -79,6 +97,7 @@ class Connection:
             if response.status != 200:
                 response.read()
                 raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, None)
+            # The caller's `with` block runs here, and then this carries on.
             yield response
             response.read()  # anything left over would get in the way of the next answer
         except urllib.error.HTTPError:
@@ -103,6 +122,7 @@ def _save(response, partial: Path) -> None:
     expected = response.headers.get("Content-Length")
     if expected and not zipped and partial.stat().st_size != int(expected):
         raise OSError("incomplete download")
+    # Put the FAA's date on the file, for If-Modified-Since next time.
     changed = response.headers.get("Last-Modified")
     if changed:
         moment = parsedate_to_datetime(changed).timestamp()
@@ -111,12 +131,18 @@ def _save(response, partial: Path) -> None:
 
 def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b"",
              connection: Connection | None = None) -> Path:
-    """Download a file, unless the copy already here is still the FAA's latest."""
+    """Download a file, unless the copy already here is still the FAA's latest.
+
+    quiet leaves out the message for each file. starts_with is what the file must begin with,
+    such as b"%PDF". connection is an open Connection to use, in place of a new one each time.
+    Raises NotAtFAA if there is no such file, or RuntimeError after ATTEMPTS failed tries.
+    """
     open_url = connection.open if connection else _open
     headers = {"Accept-Encoding": "gzip"}  # the chart index is 16 MB, or 0.6 MB zipped
     if target.exists():
         headers["If-Modified-Since"] = formatdate(target.stat().st_mtime, usegmt=True)
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Written under another name first, so that a half-finished file never looks like a good one.
     partial = target.with_name(target.name + ".part")
     for attempt in range(1, ATTEMPTS + 1):
         try:
@@ -130,22 +156,24 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
                 print(f"Downloaded {url}")
             return target
         except (OSError, EOFError, http.client.HTTPException) as error:
+            # Any answer but 200 arrives here as an error, also the harmless 304.
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
                 if not quiet:
                     print(f"No change to {url}")
                 return target
             _wait_or_give_up(url, attempt, error)
-    raise AssertionError("unreachable")
+    raise AssertionError("unreachable")  # the last try above always returns or raises
 
 
 def _wait_or_give_up(url: str, attempt: int, error: Exception) -> None:
     """After a failed try, wait before the next one, or raise if there is no point in one."""
+    # The server refuses the file or does not have it, so asking again won't help.
     if isinstance(error, urllib.error.HTTPError) and error.code in (403, 404):
         raise NotAtFAA(f"could not download {url}: {error}") from error
     if attempt == ATTEMPTS:
         raise RuntimeError(f"could not download {url}: {error}") from error
-    time.sleep(5 * attempt)
+    time.sleep(5 * attempt)  # 5 seconds, then 10, then 15
 
 
 def last_changed(url: str, connection: Connection) -> float | None:
@@ -162,7 +190,7 @@ def last_changed(url: str, connection: Connection) -> float | None:
     raise AssertionError("unreachable")
 
 
-def check_kind(path: Path) -> None:
+def reject_wrong_file(path: Path) -> None:
     """Delete a file that is not what the FAA should have sent, such as an error page, so a later run gets it again."""
     if path.suffix == ".zip":
         good = zipfile.is_zipfile(path)
@@ -177,6 +205,7 @@ def check_kind(path: Path) -> None:
 def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
     """Get a cycle's three FAA files and return where each one is."""
     folder = cache / cycle.id
+    # The airport files are named after the first day of the cycle, such as 26_Nov_2026.
     date = f"{cycle.start:%d_%b_%Y}"
     files = {
         "metafile": download(METAFILE_URL.format(cycle=cycle.id), folder / "metafile.xml"),
@@ -184,12 +213,13 @@ def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
         "airspace": download(NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
     }
     for path in files.values():
-        check_kind(path)
+        reject_wrong_file(path)
     return files
 
 
 def is_pdf(url: str) -> bool:
     """True if the FAA serves a PDF at this address."""
+    # HEAD asks for the details of a file without the file itself.
     try:
         with _open(url, "HEAD") as response:
             return response.status == 200 and "pdf" in response.headers.get("Content-Type", "").lower()

@@ -1,11 +1,15 @@
-"""Checks a build must pass before it replaces the site that is already up."""
+"""Checks a build must pass before it replaces the site that is already up.
+
+The limits are in config.py. To add a check, append a message to `found` in find_problems(): any
+message there stops the build, is printed, and leaves the existing site as it is.
+"""
 
 from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .config import (CHART_BASE, CHECK_WAITS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
+from .config import (CHART_BASE, CHECK_RETRY_SECONDS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
                      MIN_CHARTS_PER_CENTER)
 from .cycle import Cycle
 from .fetch import is_pdf
@@ -25,18 +29,22 @@ def summarize(data: SiteData) -> dict:
     }
 
 
-def problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
+def find_problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
     """List the reasons not to publish: wrong cycle, too few charts, or airports without a center."""
     found = []
+    # The date on this computer and the FAA's own index must agree on the cycle.
     if data.cycle != cycle.id or data.start != cycle.start:
         found.append(f"asked for cycle {cycle.id} but the FAA index is cycle {data.cycle}, "
                      f"effective {data.start:%Y-%m-%d}")
     counts = summarize(data)["centers"]
+    # Compare each center with the fixed minimum, then with the site that is up now.
     for center in data.centers:
         now = counts[center]["charts"]
         if now < MIN_CHARTS_PER_CENTER:
             found.append(f"{center} has only {now} charts, expected at least {MIN_CHARTS_PER_CENTER}")
             continue
+        # How many charts the center had in the last build. Each {} stands in for a part that is
+        # missing, such as on the first build or for a new center, and gives 0, which always passes.
         before = (previous or {}).get("centers", {}).get(center, {}).get("charts", 0)
         if now < before * (1 - MAX_CENTER_SHRINK):
             found.append(f"{center} dropped from {before} charts to {now}")
@@ -46,20 +54,25 @@ def problems(data: SiteData, cycle: Cycle, previous: dict | None) -> list[str]:
     return found
 
 
-def broken_samples(data: SiteData) -> list[str]:
+def find_broken_charts(data: SiteData) -> list[str]:
     """Ask the FAA server for one chart of each type from every center."""
+    # About 8 charts for each of 21 centers is enough to notice that the FAA has moved or
+    # renamed its files, without asking about all 23,000 or so.
     base = CHART_BASE.format(cycle=data.cycle)
+    # Each sample is (center, airport identifier, chart).
     samples = []
     for center, airports in data.centers.items():
+        # The first chart of each type in this center: setdefault keeps the one already there.
         by_type = {}
         for airport in airports:
             for chart in airport.charts:
                 by_type.setdefault(chart.type, (center, airport.ident, chart))
         samples += by_type.values()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for wait in (0, *CHECK_WAITS):  # ask again only about the charts that failed
+        for wait in (0, *CHECK_RETRY_SECONDS):  # ask again only about the charts that failed
             if samples:
                 time.sleep(wait)
+            # True or False for each sample, in the same order.
             works = list(pool.map(lambda sample: is_pdf(base + sample[2].pdf), samples))
             samples = [sample for sample, ok in zip(samples, works) if not ok]
     return [f"{center} {ident} {chart.name} ({chart.pdf})" for center, ident, chart in samples]

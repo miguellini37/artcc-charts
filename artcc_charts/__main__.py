@@ -1,4 +1,18 @@
-"""Command line: python -m artcc_charts [--force] [--cycle next]"""
+"""Command line: python -m artcc_charts [--force] [--cycle next]
+
+main(), at the end of this file, runs a build from start to finish:
+
+    1. Read the options, and refuse to write over a folder that is not ours
+    2. Stop if the site already has the current FAA cycle
+    3. Download the FAA's files and read them
+    4. Check the result, and stop if it looks wrong
+    5. With --offline, download the chart PDFs
+    6. Write the new site beside the old one, then swap them
+
+The functions above it protect the files on disk. While a build runs there can be three
+folders: site (the good one), site.new (being written) and site.old (the previous one, for the
+moment of the swap). Whatever goes wrong, one complete site is left.
+"""
 
 from __future__ import annotations
 
@@ -11,17 +25,19 @@ import time
 from pathlib import Path
 
 from . import offline
-from .checks import broken_samples, problems
+from .checks import find_broken_charts, find_problems
 from .config import CENTERS, DEFAULT_CENTER
 from .cycle import Cycle
 from .fetch import fetch_cycle
-from .parse import (combine, read_airports, read_airspace_classes, read_index, read_overrides)
+from .parse import (sort_airports_into_centers, read_airports, read_airspace_classes, read_index, read_overrides)
 from .render import write_site
 
 # The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
 
 
+# build.json is written last, by render.py, so a folder that has one holds a finished site. It
+# records the cycle and the number of airports and charts in each center.
 def load_previous(out: Path) -> dict | None:
     """Read the summary of the site already in the output folder, if there is one."""
     try:
@@ -30,7 +46,7 @@ def load_previous(out: Path) -> dict | None:
         return None
 
 
-def is_ours(folder: Path) -> bool:
+def is_safe_to_replace(folder: Path) -> bool:
     """True if a folder can be replaced: it is missing, empty, or holds a site this script wrote."""
     if not folder.exists():
         return True
@@ -39,6 +55,7 @@ def is_ours(folder: Path) -> bool:
     if not any(folder.iterdir()):
         return True
     try:
+        # Many tools write a file called build.json, so look inside for our own entries.
         summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
         return isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys()
     except (OSError, ValueError):
@@ -50,21 +67,22 @@ def is_ours(folder: Path) -> bool:
         return False
 
 
-def not_ours(out: Path) -> list[Path]:
+def find_unsafe_folders(out: Path) -> list[Path]:
     """List the folders a build would replace or delete that this script did not write."""
     beside = [out.with_name(out.name + ending) for ending in (".new", ".old")]
-    return [folder for folder in (out, *beside) if not is_ours(folder)]
+    return [folder for folder in (out, *beside) if not is_safe_to_replace(folder)]
 
 
 def clear_old_cycles(cache: Path, keep: set[str]) -> None:
     """Delete the FAA files of other cycles, and leave anything else in the cache folder alone."""
     for folder in cache.iterdir():
+        # Only folders that are named like a cycle and hold the FAA's index.
         if re.fullmatch(r"\d{4}", folder.name) and folder.name not in keep and (folder / "metafile.xml").is_file():
             shutil.rmtree(folder)
 
 
-def recover(out: Path) -> None:
-    """Put the old site back if an earlier run stopped between the two renames in swap_in."""
+def restore_interrupted_swap(out: Path) -> None:
+    """Put the old site back if an earlier run stopped between the two renames in replace_site."""
     old = out.with_name(out.name + ".old")
     if not out.exists() and load_previous(old):
         rename(old, out)
@@ -72,6 +90,7 @@ def recover(out: Path) -> None:
 
 def rename(source: Path, target: Path) -> None:
     """Rename a folder, waiting a little in case Windows has a file in it open."""
+    # Seconds to wait after each failed try. None marks the last try, which gives up.
     for wait in (0.5, 1, 2, None):
         try:
             source.rename(target)
@@ -82,7 +101,7 @@ def rename(source: Path, target: Path) -> None:
             time.sleep(wait)
 
 
-def swap_in(new: Path, out: Path) -> None:
+def replace_site(new: Path, out: Path) -> None:
     """Replace the old site only once the new one is complete, and put it back if that fails."""
     old = out.with_name(out.name + ".old")
     if out.exists():
@@ -92,13 +111,15 @@ def swap_in(new: Path, out: Path) -> None:
     try:
         rename(new, out)
     except OSError:
-        recover(out)
+        restore_interrupted_swap(out)
         raise
     shutil.rmtree(old, ignore_errors=True)
 
 
 def main() -> int:
     """Build the site if there is a new cycle, and return the exit code: 0 for success, 1 for failure."""
+    # ---- 1. Options ----
+    # To add one, add it here, use it below as args.name, and describe it in BUILDING.md.
     parser = argparse.ArgumentParser(prog="artcc_charts", description=(
         "Build the charts site for the current FAA cycle. Safe to run every day: "
         "it does nothing if the site is already up to date."))
@@ -115,87 +136,102 @@ def main() -> int:
     args = parser.parse_args()
     if args.every_chart and not args.offline:
         parser.error("--every-chart only works with --offline")
+    # Fill in the defaults that depend on --offline.
     args.centers = args.centers or ([DEFAULT_CENTER] if args.offline else list(CENTERS))
     args.out = args.out or ROOT / ("offline" if args.offline else "site")
     unknown = set(args.centers) - set(CENTERS)
     if unknown:
         parser.error(f"unknown center: {', '.join(sorted(unknown))}")
     args.out = args.out.resolve()
-    blocked = not_ours(args.out)
+    blocked = find_unsafe_folders(args.out)
     if blocked:
         parser.error(f"{', '.join(map(str, blocked))} holds files that this script did not write, and building "
                      "would delete them. Choose a new or empty folder for --out.")
 
+    # ---- 2. Is there anything to do? ----
     cycle = Cycle.current()
     if args.cycle == "next":
         cycle = cycle.next
     try:
-        recover(args.out)
+        restore_interrupted_swap(args.out)
     except OSError as error:
         print(f"FAILED: {error}\nClose any open files from {args.out}.old and run this again.", file=sys.stderr)
         return 1
     previous = load_previous(args.out)
-    same = bool(previous) and previous["cycle"] == cycle.id and not args.force \
+    # True if the site in the output folder is what this run would build: the same cycle, the same
+    # centers and the same kind, offline or not. --force always counts as different.
+    already_built = bool(previous) and previous["cycle"] == cycle.id and not args.force \
         and set(previous["centers"]) == set(args.centers) and ("offline" in previous) == args.offline
-    if same and not args.offline:  # an offline copy first looks for corrected charts
+    if already_built and not args.offline:  # an offline copy first looks for corrected charts
         print(f"Cycle {cycle.id} is already built. Nothing to do.")
         return 0
 
+    # ---- 3. Download and read the FAA's files ----
     print(f"Building cycle {cycle.id}, effective {cycle.start:%Y-%m-%d %H:%MZ}")
     try:
         files = fetch_cycle(cycle, args.cache)
-        data = combine(
+        # read_airports returns two things, and the * passes them on as two arguments.
+        data = sort_airports_into_centers(
             read_index(files["metafile"]),
             *read_airports(files["airports"]),
             read_airspace_classes(files["airspace"]),
             read_overrides(ROOT / "overrides.csv"),
         )
+        # Everything is read, and then only the centers asked for are kept.
         data.centers = {c: a for c, a in data.centers.items() if c in args.centers}
     except RuntimeError as error:
         print(f"FAILED: {error}\nThe existing site was left as it is.", file=sys.stderr)
         return 1
 
+    # Things worth knowing that do not stop the build. The GitHub run's log shows them too.
     for code, count in data.unknown_types.items():
         print(f"Note: unknown FAA chart type {code!r} on {count} charts, shown under Other")
     for ident, center in data.unplaced:
         print(f"Note: {ident} left out, no matching center (FAA says {center or 'nothing'})")
     print(f"{len(data.excluded)} airports left out because they are not under an ARTCC")
 
-    found = problems(data, cycle, previous)
+    # ---- 4. Checks ----
+    found = find_problems(data, cycle, previous)
     if not found and not args.offline:  # an offline copy downloads them all instead
-        found = [f"chart does not open: {name}" for name in broken_samples(data)]
+        found = [f"chart does not open: {name}" for name in find_broken_charts(data)]
     if found:
         print("FAILED checks:", *found, sep="\n  ", file=sys.stderr)
         print("The existing site was left as it is.", file=sys.stderr)
         return 1
 
+    # ---- 5. The chart PDFs, only for an offline copy ----
     saved = None
     if args.offline:
         try:
-            saved = offline.gather(data, cycle, previous, args.out, args.cache, args.every_chart)
+            saved = offline.collect_charts(data, cycle, previous, args.out, args.cache, args.every_chart)
         except RuntimeError as error:
             print(f"FAILED: {error}\nThe existing copy was left as it is. Run this again to carry on.",
                   file=sys.stderr)
             return 1
         for name in saved.missing:
             print(f"Note: {name} is not on the FAA's server, so it was not saved")
-        if same and not saved.downloaded and saved.summary == previous["offline"]:
+        # Same cycle, no new charts and the same list of old and missing ones: leave the folder alone.
+        if already_built and not saved.downloaded and saved.summary == previous["offline"]:
             print(f"The offline copy of cycle {cycle.id} is up to date. Nothing to do.")
             return 0
 
+    # ---- 6. Write the new site, then swap it in ----
     new = args.out.with_name(args.out.name + ".new")
     try:
+        # Clear away what a run that stopped partway may have left.
         shutil.rmtree(new, ignore_errors=True)
         write_site(data, new, saved)
         if saved:
-            offline.place(saved, new)
-        swap_in(new, args.out)
+            offline.copy_charts_into_site(saved, new)
+        replace_site(new, args.out)
     except OSError as error:
         print(f"FAILED: {error}\nThe existing copy was kept. If a file or folder in it is open, close it "
               "and run this again.", file=sys.stderr)
         return 1
     if saved:
+        # The charts are in the finished copy now, so the ones in the cache are spare.
         shutil.rmtree(args.cache / cycle.id / offline.FOLDER, ignore_errors=True)
+    # Both, because with "--cycle next" the cycle just built is not the current one.
     clear_old_cycles(args.cache, {cycle.id, Cycle.current().id})
 
     airports = sum(len(a) for a in data.centers.values())

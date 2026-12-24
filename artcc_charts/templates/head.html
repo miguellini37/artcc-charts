@@ -1,17 +1,20 @@
+{# Goes inside the <head> of every page: the styles, and a script that must run before anything is
+   drawn. It is written in older JavaScript (var, and function in place of arrows) like the other
+   scripts inside the pages. STORAGE_PREFIX and applyLook are used by all of the files in static/. #}
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script>
 // Every copy of the site shares one web address, so each saves under its own names:
 // artcc. for the full site, artcc-zdv. for a single center, artcc-dev. for the dev copy.
 var isDev = location.pathname.includes("/dev/");
-var SAVED = "artcc" + (isDev ? "-dev" : "") + "{% if single %}-{{ single|lower }}{% endif %}.";
+var STORAGE_PREFIX = "artcc" + (isDev ? "-dev" : "") + "{% if single %}-{{ single|lower }}{% endif %}.";
 if (isDev) document.documentElement.classList.add("dev");
 // Runs before the page is drawn, so that it never flashes in the wrong colors or text size.
 function applyLook() {
   var colors, text;
   try {
-    colors = localStorage.getItem(SAVED + "colors");
-    text = localStorage.getItem(SAVED + "text-size");
+    colors = localStorage.getItem(STORAGE_PREFIX + "colors");
+    text = localStorage.getItem(STORAGE_PREFIX + "text-size");
   } catch (e) {}
   document.documentElement.dataset.colors = colors || "dark";
   document.documentElement.dataset.text = text || "normal";
@@ -19,9 +22,9 @@ function applyLook() {
 applyLook();
 try {
   // The code switch began in Anchorage only, saved under this shorter name.
-  var oldCodes = localStorage.getItem(SAVED + "codes");
-  if (oldCodes && !localStorage.getItem(SAVED + "codes.ZAN")) localStorage.setItem(SAVED + "codes.ZAN", oldCodes);
-  localStorage.removeItem(SAVED + "codes");
+  var oldCodes = localStorage.getItem(STORAGE_PREFIX + "codes");
+  if (oldCodes && !localStorage.getItem(STORAGE_PREFIX + "codes.ZAN")) localStorage.setItem(STORAGE_PREFIX + "codes.ZAN", oldCodes);
+  localStorage.removeItem(STORAGE_PREFIX + "codes");
 } catch (e) {}
 window.addEventListener("storage", applyLook);
 window.addEventListener("pageshow", applyLook);
