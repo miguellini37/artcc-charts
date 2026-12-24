@@ -44,7 +44,7 @@ A few more things:
 - When a chart is open, the address in your browser is a link to that chart, which you can
   copy and share.
 - **Preferences**, at the bottom of every page, has the colors, the text size, the airport
-  codes and the ARTCC menu.
+  codes, the charts to show first and the ARTCC menu.
 
 ## The charts
 

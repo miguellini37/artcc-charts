@@ -89,7 +89,7 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     # What every template can use. A name added here works as {{ name }} in all of them.
     shared = {"site_name": f"{single} Charts" if single else SITE_NAME, "site_url": SITE_URL,
               "single": single, "extra_sites": extra_sites, "centers": centers, "cycle": data.cycle,
-              "start": data.start, "end": data.end, "offline": bool(saved)}
+              "start": data.start, "end": data.end, "offline": bool(saved), "chart_types": CHART_TYPES}
     for center, airports in data.centers.items():
         # Adds one center to window.CHARTS, because a page may load several (for pins elsewhere):
         # {"DEN": {"name": ..., "icao": "KDEN", "charts": [[type, name, PDF], ...]}, ...}
