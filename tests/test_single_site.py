@@ -22,7 +22,7 @@ class SingleSiteTest(unittest.TestCase):
             data.centers = {center: data.centers[center] for center in ("ZAN", "ZDV", "ZOB")}
             with mock.patch.object(render, "CENTERS", {center: CENTERS[center] for center in data.centers}):
                 render.write_site(data, folder / "site")
-            menu = 'id="center" aria-label="Center" hidden'
+            menu = 'id="center" aria-label="Center" autocomplete="off" hidden'
             self.assertNotIn(menu, (folder / "site" / "ZDV.html").read_text())
             zdv = folder / "site" / "zdv"
             self.assertEqual([page.name for page in zdv.glob("Z*.html")], ["ZDV.html"])

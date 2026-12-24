@@ -56,16 +56,16 @@ CENTER_FOR_CODE = {
     "ZYZ": "ZMP",  # Toronto: Sault Ste. Marie, Drummond Island
 }
 
-# Chart types in display order: code, label for the filter, FAA codes it covers.
+# Chart types in display order: code, heading, short label for the filter, FAA codes it covers.
 CHART_TYPES = [
-    ("apd", "Diagram", {"APD"}),
-    ("min", "Minimums", {"MIN"}),
-    ("hot", "Hot spots", {"HOT"}),
-    ("lah", "LAHSO", {"LAH"}),
-    ("star", "Arrivals", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
-    ("iap", "Approaches", {"IAP"}),
-    ("dp", "Departures", {"DP", "ODP"}),
-    ("dau", "Other", {"DAU"}),
+    ("iap", "Approaches", "APP", {"IAP"}),
+    ("star", "Arrivals", "ARR", {"STAR", "STR"}),  # the FAA plans to rename STAR to STR
+    ("dp", "Departures", "DEP", {"DP", "ODP"}),
+    ("apd", "Diagram", "DIAG", {"APD"}),
+    ("lah", "LAHSO", "LAHSO", {"LAH"}),
+    ("dau", "Other", "OTH", {"DAU"}),
+    ("min", "Minimums", "MIN", {"MIN"}),
+    ("hot", "Hot spots", "HOT", {"HOT"}),
 ]
 
 # Where the FAA keeps the chart PDFs, the chart index, and the airport and airspace files.

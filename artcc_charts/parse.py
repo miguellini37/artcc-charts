@@ -16,8 +16,8 @@ from .config import CENTER_FOR_CODE, CENTERS, CHART_TYPES, EXCLUDED_FACILITIES
 from .cycle import parse_faa_date
 
 # Lookups made from CHART_TYPES: display order by type, and type by FAA code.
-TYPE_ORDER = {code: index for index, (code, _, _) in enumerate(CHART_TYPES)}
-TYPE_BY_FAA_CODE = {faa: code for code, _, faa_codes in CHART_TYPES for faa in faa_codes}
+TYPE_ORDER = {code: index for index, (code, *_) in enumerate(CHART_TYPES)}
+TYPE_BY_FAA_CODE = {faa: code for code, _, _, faa_codes in CHART_TYPES for faa in faa_codes}
 # A plain PDF file name, with no folders or other characters.
 PDF_NAME = re.compile(r"[\w.-]+\.pdf", re.IGNORECASE)
 

@@ -48,7 +48,8 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         "start": data.start.isoformat(),
         "end": data.end.isoformat(),
         "base": base,
-        "types": {code: label for code, label, _ in CHART_TYPES},
+        "types": {code: label for code, label, _, _ in CHART_TYPES},
+        "short": {code: short for code, _, short, _ in CHART_TYPES},
         "centers": centers,
         **local,
     })
