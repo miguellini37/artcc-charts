@@ -67,11 +67,13 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: l
 .class-c { color: var(--class-c); }
 .class-d { color: var(--class-d); }
 .class-e { color: var(--text); }
-#center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: calc(4px + var(--step)) 8px; font-size: calc(16px + var(--grow)); }
+/* One height for all three. A menu otherwise takes its height from the font, which differs by computer. */
+#center, #codes, #search { height: calc(34px + 2 * var(--step)); }
+#center, #search { background: var(--page); border: 1px solid var(--line); border-radius: 0; padding: 0 8px; font-size: calc(16px + var(--grow)); }
 #center { margin-right: 8px; }
 .center-name { margin-right: 12px; color: var(--bright); }
 #codes { display: inline-flex; margin-right: 8px; border: 1px solid var(--line); font-size: calc(14px + var(--grow)); }
-#codes button { padding: calc(5px + var(--step)) 9px; color: var(--muted); }
+#codes button { padding: 0 9px; color: var(--muted); }
 #codes button[aria-pressed="true"] { background: var(--hover); color: var(--bright); }
 #expired { background: #b91c1c; color: #fff; padding: 6px 12px; font-size: calc(14px + var(--grow)); }
 
@@ -199,7 +201,7 @@ footer a:hover { color: var(--bright); text-decoration: underline; }
 
 /* First page */
 .home .search { width: 100%; margin-bottom: 14px; }
-.home #search { padding: calc(8px + 2 * var(--step)) 12px; background: var(--deep); font-size: calc(16px + var(--step)); }
+.home #search { height: auto; padding: calc(8px + 2 * var(--step)) 12px; background: var(--deep); font-size: calc(16px + var(--step)); }
 .home #results { width: 100%; }
 .home #results a, .home #results p { padding: 6px 12px; }
 .picks h2 { margin: calc(18px + 4 * var(--step)) 0 calc(8px + 2 * var(--step)); font-size: calc(16px + 2 * var(--step)); }
