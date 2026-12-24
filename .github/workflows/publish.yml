@@ -1,5 +1,14 @@
-# Builds the site and puts it on GitHub Pages. It has three jobs: build, deploy, then report,
-# which opens an issue if either of the others failed.
+# Builds the site and puts it on GitHub Pages. It has five jobs:
+#
+#   build    The live site, from main
+#   dev      The dev copy, from the dev branch
+#   pages    Puts the dev copy in the dev/ folder of the live site
+#   deploy   Publishes the result, and records the cycle
+#   report   Opens an issue if any of the others failed
+#
+# The dev branch is built in a job of its own on purpose. Its code is not released yet, so it gets
+# no way to touch the live site: that job only hands back its finished folder, and it can read the
+# saved FAA files but not change them. Do not move its steps into another job.
 #
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
@@ -31,21 +40,26 @@ concurrency:
   group: publish
   cancel-in-progress: false
 
+# No job may do anything on GitHub unless it says so itself, below.
+permissions: {}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-    # What the deploy job needs to know.
+    # What the later jobs need to know.
     outputs:
       built: ${{ steps.build.outputs.built }}
       summary: ${{ steps.build.outputs.summary }}
-      dev_failed: ${{ steps.build.outputs.dev_failed }}  # set by build-dev.sh
+      cycle: ${{ steps.cycle.outputs.id }}
     steps:
       # The long codes pin each action to an exact version, and the comment says which one. To update
-      # one, change both, here and in test.yml.
+      # one, change both, everywhere it is used here and in test.yml.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -68,24 +82,101 @@ jobs:
         id: build
         env:
           FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
-          DEV_REQUIRED: ${{ inputs.for_dev }}
         run: |
           mkdir -p site
           if [ -f last-build.json ]; then cp last-build.json site/build.json; fi
           python -m artcc_charts $FORCE
           if [ -f site/index.html ]; then
-            bash .github/build-dev.sh
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.build.outputs.built == 'true'
+        with:
+          name: live-site
+          path: site
+          if-no-files-found: error
+          retention-days: 1
+
+  # Builds the dev branch, with dev's own code and tests. Nothing here is trusted by the other jobs
+  # except the folder it uploads, which only ever goes into dev/.
+  dev:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Reads the FAA files that the build job saved, and never saves them back.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache
+          key: faa-${{ needs.build.outputs.cycle }}
+      - run: pip install -r requirements.txt
+      - run: python -m unittest
+      - run: python -m artcc_charts --force
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-site
+          path: site
+          if-no-files-found: error
+          retention-days: 1
+
+  # Puts the two together. If dev did not build, the live site is published without it, unless a
+  # change to dev started the run: then nothing is published, so the dev copy that is up stays.
+  pages:
+    needs: [build, dev]
+    if: ${{ !cancelled() && needs.build.outputs.built == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    outputs:
+      dev_failed: ${{ steps.join.outputs.dev_failed }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: live-site
+          path: site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.dev.result == 'success'
+        with:
+          name: dev-site
+          path: dev-site
+      - name: Add the dev copy
+        id: join
+        env:
+          DEV: ${{ needs.dev.result }}
+          DEV_REQUIRED: ${{ inputs.for_dev }}
+        run: |
+          rm -rf site/dev
+          if [ "$DEV" = success ] && [ -f dev-site/index.html ]; then
+            mv dev-site site/dev
+            echo "Dev copy added"
+          elif [ "$DEV_REQUIRED" = true ]; then
+            echo "::error::The dev branch did not build. The dev copy and the live site were left as they were."
+            exit 1
+          else
+            echo "::warning::The dev branch did not build. Publishing the live site without it."
+            echo "dev_failed=true" >> "$GITHUB_OUTPUT" # so that the report job says so
+            # A short page in place of the dev copy, so that its address still says something.
+            mkdir site/dev
+            echo "<!DOCTYPE html><title>Dev copy</title><p>The dev branch does not build at the moment." > site/dev/index.html
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
 
   deploy:
-    needs: build
-    if: needs.build.outputs.built == 'true'
+    needs: [build, pages]
+    if: ${{ !cancelled() && needs.pages.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -119,7 +210,7 @@ jobs:
   # Tells the owner about a failure, and closes that report once the site is published again.
   # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
   report:
-    needs: [build, deploy]
+    needs: [build, dev, pages, deploy]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -128,12 +219,15 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: bash .github/report-update.sh
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD: ${{ needs.build.result }}
+          # Putting the two together counts as part of the build. It fails when dev had to build and did not.
+          BUILD: ${{ needs.pages.result == 'failure' && 'failure' || needs.build.result }}
           DEPLOY: ${{ needs.deploy.result }}
-          DEV_FAILED: ${{ needs.build.outputs.dev_failed }}
+          DEV_FAILED: ${{ needs.pages.outputs.dev_failed }}
           STARTED_BY: ${{ github.event_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OWNER: ${{ github.repository_owner }}
