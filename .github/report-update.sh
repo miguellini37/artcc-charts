@@ -48,7 +48,7 @@ elif [ "${NOTHING_NEW:-}" = true ]; then
   problem=""
 elif [ "$DEPLOY" != success ]; then
   # Also when it was skipped, because a finished build should always be published.
-  problem="The site was built, but publishing it or recording the new cycle failed."
+  problem="The site was built, but publishing it failed."
 elif [ "${DEV_FAILED:-}" = true ]; then
   title=$UPDATE # the daily run does not mend this
   problem="The live site was published, but the dev branch does not build, so the dev copy is offline."

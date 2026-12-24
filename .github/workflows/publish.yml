@@ -3,7 +3,7 @@
 #   build    The live site, from main
 #   dev      The dev copy, from the dev branch
 #   pages    Puts the dev copy in the dev/ folder of the live site
-#   deploy   Publishes the result, and records the cycle
+#   deploy   Publishes the result
 #   report   Opens an issue if any of the others failed
 #
 # The dev branch is built in a job of its own on purpose. Its code is not released yet, so it gets
@@ -12,6 +12,8 @@
 #
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
+#
+# Nothing here changes the repository, so main can have rules that only let pull requests in.
 #
 # GitHub always runs the copy of this file on main. A change to it on dev has no effect until
 # it is released to main.
@@ -26,8 +28,7 @@ on:
     - cron: "10 15 * * *"
   push:
     branches: [main]
-    # This workflow commits last-build.json itself, and must not start itself again.
-    paths-ignore: [last-build.json, "**.md"]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
       for_dev:
@@ -55,7 +56,6 @@ jobs:
       built: ${{ steps.build.outputs.built }}
       nothing_new: ${{ steps.build.outputs.nothing_new }}
       site: ${{ steps.site.outputs.artifact-id }}
-      summary: ${{ steps.build.outputs.summary }}
       cycle: ${{ steps.cycle.outputs.id }}
     steps:
       # The long codes pin each action to an exact version, and the comment says which one. To update
@@ -79,21 +79,22 @@ jobs:
         with:
           path: cache
           key: faa-${{ steps.cycle.outputs.id }}
-      # A scheduled run only builds when there is a new cycle. It knows because last-build.json, the
-      # summary of the site that is online, goes where the build looks for the last one. The build
-      # then stops early without writing index.html, and the rest is skipped. Every other run uses
-      # --force. The summary is also what the checks compare the new number of charts with.
+      # A scheduled run only builds when there is a new cycle. It knows because the summary of the
+      # site that is online goes where the build looks for the last one. The build then stops early
+      # without writing index.html, and the rest is skipped. Every other run uses --force. The
+      # summary is also what the checks compare the new number of charts with. A publish that
+      # failed leaves the old summary online, so the next run tries again.
       - name: Build if there is a new FAA cycle
         id: build
         env:
           FORCE: ${{ github.event_name != 'schedule' && '--force' || '' }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           mkdir -p site
-          if [ -f last-build.json ]; then cp last-build.json site/build.json; fi
+          bash .github/get-live-summary.sh "$SITE" site/build.json
           python -m artcc_charts $FORCE
           if [ -f site/index.html ]; then
             echo "built=true" >> "$GITHUB_OUTPUT"
-            echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
           else
             echo "nothing_new=true" >> "$GITHUB_OUTPUT"
           fi
@@ -197,7 +198,7 @@ jobs:
     if: ${{ !cancelled() && needs.pages.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      actions: write  # only for the last step
       pages: write
       id-token: write
     environment:
@@ -206,24 +207,15 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-      # Recorded only after the site is up, so a failed publish is tried again. The
-      # commit each cycle also stops GitHub pausing the schedule for inactivity.
-      # Starts from the branch as it is now, which may have moved on during the build.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.ref_name }}
-      - name: Record the published cycle
+      # GitHub pauses a schedule after 60 days without activity in the repository. People report that
+      # turning a workflow on again, while it is still on, starts the count over, but GitHub does not
+      # promise it. A new cycle does this every 28 days. MAINTAINING.md says what to do if the
+      # schedule is paused anyway.
+      - name: Keep the schedule on
+        continue-on-error: true  # the site is already up
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/enable"
         env:
-          SUMMARY: ${{ needs.build.outputs.summary }}
-        run: |
-          python3 -c 'import json, os; print(json.dumps(json.loads(os.environ["SUMMARY"]), indent=2))' > last-build.json
-          git add last-build.json
-          if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Publish FAA cycle $(python3 -c 'import json; print(json.load(open("last-build.json"))["cycle"])')"
-            git push || { git pull --rebase && git push; }
-          fi
+          GH_TOKEN: ${{ github.token }}
 
   # Tells the owner about a failure, and closes that report once it is over.
   # See .github/report-update.sh. It runs whatever happened above, unless a person cancelled the run.
