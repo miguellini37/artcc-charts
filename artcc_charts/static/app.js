@@ -40,9 +40,11 @@
   const PIN_KEY = `${STORAGE_PREFIX}pins`;
   const RECENT_KEY = `${STORAGE_PREFIX}recent`;
   const ORDER_KEY = `${STORAGE_PREFIX}center-order`;
+  const DEFAULT_TYPE_KEY = `${STORAGE_PREFIX}default-type`; // the chart type to show first, or "all"
   const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
+  const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // the kinds on at airports without their own choice
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
-  const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them
+  const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them. Also in preferences.js
   const RECENT_SHOWN = 8; // charts in the row of recent ones
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
   // byId("charts") is short for document.getElementById("charts").
@@ -185,7 +187,8 @@
   // Airports with many approaches get a switch for each kind. The first match counts, so the order
   // matters: a special ILS must be tested before a plain one. Each line has the label on the switch,
   // its tooltip, and a pattern to find in the chart's name. The last one matches everything.
-  // The labels are also what is stored in visitors' browsers, so do not rename one.
+  // The labels are also what is stored in visitors' browsers, so do not rename one. The Preferences page
+  // lists them too, in templates/preferences.html.
   const APPROACH_KINDS = [
     ["CONV", "Converging approaches", /CONVERGING/],
     ["SPEC", "Special ILS: CAT II, CAT III and SA CAT", /CAT I/],
@@ -199,6 +202,13 @@
   // The order of the switches on the page.
   const KIND_ORDER = ["ILS", "SPEC", "CONV", "RNP", "GPS", "VOR", "VIS", "OTH"];
   const kindOf = (name) => APPROACH_KINDS.find(([, , test]) => test.test(name))[0];
+
+  // The kinds picked on the Preferences page, or the site's own default if none were ever picked there.
+  function defaultKinds() {
+    let list;
+    try { list = JSON.parse(store.get(DEFAULT_KINDS_KEY)); } catch { /* unreadable, so use the site's default */ }
+    return Array.isArray(list) ? list : DEFAULT_APPROACH_KINDS;
+  }
 
   const unsavedKinds = {}; // by airport, used only while the browser blocks storage
   // The visitor's choice for this airport, or undefined if they have not made one.
@@ -223,7 +233,8 @@
     // A group is the pages of one chart, so [{ name }] picks out the name of its first page.
     // present: the kinds this airport has. usual: the ones on by default. on: the ones on now.
     const present = KIND_ORDER.filter((kind) => groups.some(([{ name }]) => kindOf(name) === kind));
-    const first = present.filter((kind) => DEFAULT_APPROACH_KINDS.includes(kind));
+    const defaults = defaultKinds();
+    const first = present.filter((kind) => defaults.includes(kind));
     const usual = first.length ? first : present;
     const saved = savedKinds();
     const on = saved ? present.filter((kind) => saved.includes(kind)) : usual;
@@ -262,7 +273,7 @@
   // Everything that changes while the page is open, apart from what is stored in the browser.
   let airportId = null; // the airport whose charts are listed, by FAA identifier
   let openChart = null; // the chart in the viewer: { center, airport, chart }. Can be from another airport
-  let filter = "all"; // the chart type chosen above the list, or "all"
+  let filter = null; // the chart type clicked above the list, or "all". null until one is clicked
   // A title with the airport code, such as DEN ILS OR LOC RWY 16L.
   const chartTitle = (name = openChart.chart.name) => `${displayCode(openChart.center, openChart.airport)} ${name}`;
   // True if "a", which has the form of openChart, is this chart. Also works when it is null.
@@ -273,7 +284,7 @@
   function showAirport(id) {
     const airport = airportIn(CENTER, id);
     if (!airport) return false;
-    if (id !== airportId) filter = "all";
+    if (id !== airportId) filter = null;
     airportId = id;
     document.title = `${displayCode(CENTER, id)} · ${CENTER}`;
     document.querySelectorAll("[data-airport]").forEach((tab) => {
@@ -297,15 +308,25 @@
     byId("heading").hidden = false;
   }
 
+  // The chart type to list now, or "all": the one clicked, or else the default from the Preferences page.
+  // An airport without any charts of the default type shows all of its charts.
+  function shownType() {
+    if (filter) return filter;
+    const type = store.get(DEFAULT_TYPE_KEY);
+    return window.CHARTS[CENTER][airportId].charts.some((c) => c.type === type) ? type : "all";
+  }
+
   // The buttons that show one chart type. Hidden if the airport has only one.
   function drawFilters() {
+    if (!airportId) return;
     const present = new Set(window.CHARTS[CENTER][airportId].charts.map((c) => c.type));
+    const shown = shownType();
     const box = byId("filters");
     box.hidden = present.size < 2;
     box.replaceChildren(...[["all", "All"], ...Object.entries(SITE.types).filter(([t]) => present.has(t))].map(([type, label]) => {
       const button = make("button", "", SITE.short[type] ?? label);
       button.title = type === "all" ? "Show every chart" : `Show only ${label}`;
-      button.setAttribute("aria-pressed", String(type === filter));
+      button.setAttribute("aria-pressed", String(type === shown));
       button.onclick = () => { filter = type; drawFilters(); drawCharts(); };
       return button;
     }));
@@ -337,10 +358,11 @@
     if (!airportId) return;
     const pins = readPins();
     const charts = window.CHARTS[CENTER][airportId].charts;
+    const only = shownType();
     byId("charts").replaceChildren(...Object.entries(SITE.types).flatMap(([type, label]) => {
       const groups = groupPages(charts.filter((c) => c.type === type));
       // Leave out types that the airport does not have, or that are filtered out.
-      if (!groups.length || (filter !== "all" && filter !== type)) return [];
+      if (!groups.length || (only !== "all" && only !== type)) return [];
       const { shown, switches } = type === "iap" ? pickApproaches(groups) : { shown: groups };
       const heading = make("div", `kind t-${type}`);
       heading.append(make("h2", "", label), make("small", "", switches ? `${shown.length}/${groups.length}` : groups.length));
@@ -725,6 +747,8 @@
     }
     if (!type) return;
     const chart = window.CHARTS[CENTER][airportId].charts.find((c) => c.type === type && nameForLink(c.type, c.name) === name);
+    // Keep the linked chart in the list, also when another type is shown first.
+    if (chart && !["all", type].includes(shownType())) { filter = "all"; drawFilters(); drawCharts(); }
     // On a phone a chart opens in its own tab, which browsers only allow after a click.
     if (!chart) byId("viewer").replaceChildren(make("p", "hint", `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`));
     else if (!phone.matches) openInViewer(CENTER, airportId, chart);
@@ -741,7 +765,7 @@
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
-  const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); readDarkChart(); };
+  const drawStored = () => { drawCenterMenu(); drawFilters(); drawCharts(); drawCodes(); readDarkChart(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${STORAGE_PREFIX}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
   // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.

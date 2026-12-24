@@ -93,8 +93,9 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 | How long a short-term pin lasts | `SHORT_PIN_MS` in `static/app.js`, and the texts that say "12 hours" there |
 | How many recent charts show | `RECENT_SHOWN` in `static/app.js` |
 | How many recent ECHO airports show | `ECHO_SHOWN` in `static/app.js` |
-| Which approaches show first at busy airports | `DEFAULT_APPROACH_KINDS` and `MANY_APPROACHES` in `static/app.js` |
-| How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js` |
+| Which approaches show first at busy airports, until a visitor picks others | `DEFAULT_APPROACH_KINDS` in `static/app.js` and `static/preferences.js` |
+| How many approaches make an airport busy | `MANY_APPROACHES` in `static/app.js`, and the text in `templates/preferences.html` |
+| How approaches are sorted into kinds | `APPROACH_KINDS` in `static/app.js`, and the list in `templates/preferences.html` |
 | Add a preference | Follow the steps at the top of `static/preferences.js` |
 | How dark charts look | The `dark-chart` filter in `templates/center.html` for Chrome and Edge, and `.dark-chart` in `static/style.css` for the others |
 | Add a color scheme | `static/style.css` and `templates/preferences.html` |
@@ -134,6 +135,8 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.center-order` | `code` or `name` |
 | `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
 | `artcc.pages` | Page last opened of each chart with several pages, if not the first |
+| `artcc.default-type` | Chart type to show first: `all`, or a code from `CHART_TYPES` such as `iap` |
+| `artcc.default-approaches` | Kinds of approach to show first at busy airports. An empty list shows them all |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.dark-charts` | `on` while the "Dark chart" button is on |

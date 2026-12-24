@@ -10,10 +10,14 @@
   const PREFIX = STORAGE_PREFIX; // from head.html. Every key this site stores starts with it
   const CODES_KEY = `${STORAGE_PREFIX}codes.`; // plus a center: that center's own choice
   const MENU_KEY = `${STORAGE_PREFIX}menu-centers`; // a list of center codes, or nothing to show them all
+  const APPROACH_KEY = `${STORAGE_PREFIX}approaches.`; // plus an airport: the approach kinds switched on there
+  const DEFAULT_KINDS_KEY = `${STORAGE_PREFIX}default-approaches`; // a list of approach kinds
+  const DEFAULT_APPROACH_KINDS = ["ILS", "RNP"]; // until the visitor chooses. The same as in app.js
   // By the name of the radio buttons. The fallback is what applies until the visitor chooses, so it must
   // match the default in the code that uses the setting (head.html, shared.js or app.js).
   const SETTINGS = {
     codes: { key: `${STORAGE_PREFIX}default-codes`, fallback: "faa" },
+    type: { key: `${STORAGE_PREFIX}default-type`, fallback: "all" },
     order: { key: `${STORAGE_PREFIX}center-order`, fallback: "code" },
     colors: { key: `${STORAGE_PREFIX}colors`, fallback: "dark" },
     text: { key: `${STORAGE_PREFIX}text-size`, fallback: "normal" },
@@ -74,6 +78,32 @@
     countPicked();
   }
 
+  // ---- Approaches at busy airports ----
+  // The checkboxes are in templates/preferences.html. Each change stores the whole list of ticked ones.
+  const kindBoxes = [...document.getElementsByName("approaches")];
+  kindBoxes.forEach((box) => {
+    box.onchange = () => {
+      const kinds = kindBoxes.filter((other) => other.checked).map((other) => other.value);
+      change((storage) => storage.setItem(DEFAULT_KINDS_KEY, JSON.stringify(kinds)));
+      byId("clear-done").textContent = "";
+    };
+  });
+  // Ticks the boxes to match what is stored, and lists the airports where the switches were used.
+  // Those keep their own choice, whatever the default is.
+  function drawKinds() {
+    let saved;
+    try { saved = JSON.parse(get(DEFAULT_KINDS_KEY)); } catch { /* unreadable, so use the site's default */ }
+    const kinds = Array.isArray(saved) ? saved : DEFAULT_APPROACH_KINDS;
+    kindBoxes.forEach((box) => { box.checked = kinds.includes(box.value); });
+    let own = [];
+    try { own = Object.keys(localStorage).filter((key) => key.startsWith(APPROACH_KEY)); } catch { /* storage is off */ }
+    byId("own-approaches").hidden = own.length === 0;
+    byId("own-approaches").querySelector("p").textContent =
+      `Airports with their own choice: ${own.map((key) => key.slice(APPROACH_KEY.length)).sort().join(", ")}.`;
+  }
+  // "Use the default for every airport" forgets those choices.
+  byId("own-approaches").querySelector("button").onclick = () => { removeAll(APPROACH_KEY); draw(); };
+
   // Makes the whole page match what is stored.
   function draw() {
     applyLook(); // defined in head.html
@@ -83,6 +113,7 @@
       (saved ?? inputs.find((input) => input.value === fallback)).checked = true;
     }
     drawMenu();
+    drawKinds();
     // Centers where the FAA/ICAO switch was used. That choice wins over the default set here.
     const own = Object.keys(SITE.centers).filter((center) => get(CODES_KEY + center));
     byId("overrides").hidden = own.length === 0;
