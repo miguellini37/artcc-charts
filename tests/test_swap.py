@@ -36,6 +36,7 @@ class SwapTest(unittest.TestCase):
 
     def block(self, *sources: Path, times=99):
         """Make renaming these folders fail, as Windows does while a file in them is open."""
+        # Keep the real rename, and count down how many more times each folder should fail.
         real, left = Path.rename, {source: times for source in sources}
 
         def rename(source, target):

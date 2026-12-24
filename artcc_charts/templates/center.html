@@ -1,3 +1,8 @@
+{# The chart page of one center, such as ZDV.html. Written once for each center by render.py, which
+   also lists the names used here (center, main_airports and so on).
+   This has the fixed parts of the page. static/app.js fills in the rest: the charts, the viewer and
+   the pins. It finds elements by their id and by data-..., so change those in both places.
+   Text inside these brackets is a comment that never reaches the page. #}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,6 +14,7 @@
 <body data-center="{{ center }}">
 <header>
   <div class="bar menu">
+{# A single-center site shows its name in place of the menu. The menu stays, hidden, for app.js. #}
 {% if single %}
     <strong class="center-name">{{ center }} {{ center_name }}</strong>
 {% endif %}
@@ -17,6 +23,7 @@
       <option value="{{ id }}"{% if id == center %} selected{% endif %}>{{ id }} {{ name }}</option>
 {% endfor %}
     </select>
+{# The FAA/ICAO switch. #}
     <span id="codes" role="group" aria-label="Airport codes">
       <button data-codes="faa" title="Show FAA identifiers, such as DEN">FAA</button>
       <button data-codes="icao" title="Show ICAO codes, such as KDEN">ICAO</button>
@@ -27,6 +34,7 @@
     </div>
   </div>
   <nav class="bar" aria-label="Airports">
+{# Airports in Class B, C and D, then the ECHO button if there are others. #}
 {% for a in main_airports %}
     <button class="tab class-{{ a.airspace|lower }}" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
@@ -35,8 +43,10 @@
     <span class="echo-end">-<button class="tab" id="echo-toggle" aria-expanded="false" aria-controls="echo" title="All other airports">ECHO</button></span>
 {% endif %}
   </nav>
+  {# Everything from here to the end of the header is empty or hidden until app.js needs it. #}
   <div id="expired" role="alert" hidden></div>
   <div class="bar echo" id="echo" hidden>
+{# The full list behind the ECHO button. #}
 {% for a in echo_airports %}
     <button class="tab class-e" data-airport="{{ a.ident }}" title="{{ a.name }}">{{ a.ident }}</button>
 {% endfor %}
@@ -45,6 +55,7 @@
   <div class="bar pins" id="recent" aria-label="Recent charts" hidden></div>
 </header>
 <main>
+  {# The left side: the airport name, the chart type buttons and the charts. #}
   <section id="list" aria-label="Charts">
     <div class="airport">
       <h1 id="heading" hidden></h1>
@@ -53,10 +64,12 @@
     <div id="filters" hidden></div>
     <div id="charts"><p class="hint">Pick an airport above.</p></div>
   </section>
+  {# The right side: the open chart. #}
   <section id="viewer" aria-label="Chart viewer"></section>
 </main>
 {% include "footer.html" %}
 <noscript><p class="hint">This site needs JavaScript.</p></noscript>
+{# The order matters. See the top of static/shared.js. #}
 <script src="data/site.js"></script>
 <script src="data/{{ center }}.js"></script>
 <script src="shared.js"></script>

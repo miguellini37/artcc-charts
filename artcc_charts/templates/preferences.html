@@ -1,3 +1,6 @@
+{# The Preferences page. static/preferences.js saves each choice and shows the stored ones.
+   A setting is a group of radio buttons with the same name. The steps to add one are at the top of
+   preferences.js. "value" is what is stored in visitors' browsers, so do not change one in use. #}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -17,6 +20,8 @@
   <div>
     <h2 class="above" id="colors-title">Color scheme</h2>
     <div class="schemes" role="radiogroup" aria-labelledby="colors-title">
+{# A tile for each color scheme, with a small picture of the page (the "mini" part) in its colors.
+   The colors come from the scheme of the same name in style.css. To add a scheme, add it there and here. #}
 {% for value, name in [("blue", "Blue"), ("dark", "Dark"), ("light", "Light")] %}
       <label class="scheme"><input type="radio" name="colors" value="{{ value }}"><span>
         <span class="mini" data-colors="{{ value }}" aria-hidden="true">
@@ -53,12 +58,14 @@
       <label><input type="radio" name="codes" value="icao"><span>ICAO, KDEN</span></label>
     </div>
   </div>
+  {# Shown only if the FAA/ICAO switch was used on a center's page. preferences.js writes the text. #}
   <div class="split" id="overrides" hidden>
     <p class="note"></p>
     <button class="text-button">Use the default{% if not single %} for every center{% endif %}</button>
   </div>
 </section>
 
+{# A site for one center has no center menu, so it hides these settings. #}
 <section class="panel"{% if single %} hidden{% endif %}>
   <div class="split">
     <div>
@@ -78,6 +85,7 @@
       </div>
       <button class="text-button" id="menu-all" hidden></button>
     </div>
+    {# preferences.js adds a tile for each center. #}
     <div class="centers" id="menu-centers" role="group" aria-labelledby="menu-title"></div>
   </div>
 </section>

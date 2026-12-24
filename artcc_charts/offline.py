@@ -1,4 +1,16 @@
-"""Save chart PDFs next to the site, so that it works without a network."""
+"""Save chart PDFs next to the site, so that it works without a network.
+
+Only used with --offline. The live website never runs this. main() calls gather() to get the
+PDFs, and place() to put them in the new site's charts/ folder.
+
+Most of the code here avoids downloads. A chart that did not change is kept from the old copy:
+
+    reusable()   Which saved charts are still good, going by the FAA's "changed" marks
+    replaced()   Which of those the FAA corrected without a mark, going by file dates
+
+A chart kept from an earlier cycle is "carried": it is still valid, but the dates printed
+in its margin are old. build.json lists these, and the viewer tells the visitor.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +28,7 @@ from .cycle import Cycle
 from .fetch import Connection, NotAtFAA, download, last_changed
 from .parse import SiteData
 
+# The folder for the PDFs, inside the offline copy and inside the cache.
 FOLDER = "charts"
 
 
@@ -36,9 +49,11 @@ class SavedCharts:
 
 def reusable(data: SiteData, cycle: Cycle, previous: dict | None, old: Path) -> tuple[set[str], set[str]]:
     """Charts in the old copy that are still current, and those of them with old dates."""
+    # There is no old copy, or it is a normal site without PDFs.
     if not previous or "offline" not in previous:
         return set(), set()
     have = {path.name for path in (old / FOLDER).glob("*")}
+    # Same cycle: everything is good, and the old dates are the ones already recorded.
     if previous["cycle"] == cycle.id:
         return have, have & set(previous["offline"]["carried"])
     # The FAA marks what changed since the cycle before. After a longer gap, that is not enough.
@@ -46,12 +61,16 @@ def reusable(data: SiteData, cycle: Cycle, previous: dict | None, old: Path) -> 
         have -= data.changed
         have -= {c.pdf for airports in data.centers.values() for a in airports for c in a.charts
                  if c.type in UNMARKED_TYPES}
-        return have, have
-    return set(), set()
+        return have, have  # all of them now come from an earlier cycle
+    return set(), set()  # more than one cycle behind, so start again
 
 
 def replaced(dates: dict[str, float | None], dated: set[str], folder: Path) -> set[str]:
-    """Charts that the FAA corrected after we saved them, going by when it last changed each file."""
+    """Charts that the FAA corrected after we saved them, going by when it last changed each file.
+
+    dates has the FAA's date for each chart, or None if its server has no such file. dated is
+    the charts we carried from an earlier cycle. folder is where our saved PDFs are.
+    """
     known = [date for date in dates.values() if date is not None]
     if not known:
         return set()
@@ -73,6 +92,8 @@ def replaced(dates: dict[str, float | None], dated: set[str], folder: Path) -> s
 def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache: Path,
            every_chart: bool) -> SavedCharts:
     """Download the charts that the old copy cannot supply. The old copy is left as it is."""
+    # wanted: every chart this copy needs. keep: the ones to take from the old copy.
+    # dated: the ones in keep with an earlier cycle's dates printed on them.
     wanted = {c.pdf for airports in data.centers.values() for a in airports for c in a.charts}
     keep, dated = reusable(data, cycle, previous, old)
     if every_chart:
@@ -81,6 +102,7 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
     base = CHART_BASE.format(cycle=cycle.id)
     folder = cache / cycle.id / FOLDER  # kept if this run fails, so that the next one carries on
     files, missing = {}, []
+    # Eight downloads run at once. Each thread sees its own `worker.connection`.
     worker = threading.local()
     connections = []
 
@@ -114,6 +136,7 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
             files = {name: old / FOLDER / name for name in keep}
             to_get = sorted(wanted - keep)
             print(f"{len(wanted)} charts: {len(keep)} already here, {len(to_get)} to download")
+            # Start all downloads, and handle each as it finishes, in whatever order that is.
             jobs = {pool.submit(get, name): name for name in to_get}
             for done, job in enumerate(as_completed(jobs), 1):
                 try:
@@ -126,6 +149,7 @@ def gather(data: SiteData, cycle: Cycle, previous: dict | None, old: Path, cache
                 if done % 100 == 0:
                     print(f"  {done} of {len(to_get)}", flush=True)
         except BaseException:
+            # Also on Ctrl+C: drop the downloads that have not started, so that the script stops soon.
             pool.shutdown(cancel_futures=True)
             raise
     for connection in connections:
@@ -139,6 +163,6 @@ def place(saved: SavedCharts, site: Path) -> None:
     folder.mkdir()
     for name, source in saved.files.items():
         try:
-            os.link(source, folder / name)  # takes no extra space
-        except OSError:  # some drives cannot
+            os.link(source, folder / name)  # a second name for the same file, which takes no extra space
+        except OSError:  # some drives cannot do that, so make a real copy
             shutil.copy2(source, folder / name)

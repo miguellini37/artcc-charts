@@ -1,7 +1,41 @@
 "use strict";
+// The page of one center, such as ZDV.html. The page itself is templates/center.html, the
+// looks are in style.css, and shared.js has the search and other tools used here.
+//
+// CONTENTS. Search for the words after the dashes to jump to a part:
+//   ---- Settings                    Limits and storage names
+//   ---- Chart identity              Links and pins that survive a chart's next revision
+//   ---- Airport codes               The FAA/ICAO switch
+//   ---- Charts with several pages   The numbered page buttons
+//   ---- Kinds of approach           The ILS, RNP, GPS... switches at busy airports
+//   ---- Current page state          Which airport and chart are open, and drawing the chart list
+//   ---- Chart viewer                Opening a PDF
+//   ---- Pins                        Short-term and long-term pins
+//   ---- Recent charts               The row of charts opened last
+//   ---- Pin buttons and the pin rows
+//   ---- Airport rows                The ECHO button, and opening an airport
+//   ---- ECHO airports               Pinned and recent ECHO airports
+//   ---- Center menu                 Switching to another ARTCC
+//   ---- Links and page start        Reading the address, the expiry warning, and what runs first
+//
+// HOW IT WORKS. Clicks change something stored in the browser or one of the three values under
+// "Current page state". Then a draw... function builds that part of the page again from scratch:
+//   drawCharts    the chart list      drawPins    the pinned and recent charts
+//   drawEcho      the ECHO airports   drawCodes   everything that shows an airport code
+//   drawHeading, drawFilters, drawViewer, drawCenterMenu   what their names say
+//
+// THE DATA, written by artcc_charts/render.py:
+//   A chart is a list of three: [type, name, PDF], such as ["iap", "ILS RWY 16L", "00000IL16L.PDF"].
+//   So chart[0] is its type, chart[1] its name and chart[2] its file.
+//   An airport is { name, icao, charts }, and window.CHARTS.ZDV.DEN is Denver's.
+//   SITE.types and SITE.short hold the headings and button labels from CHART_TYPES in config.py.
+//
+// TAKE CARE with anything stored in visitors' browsers. README.md lists it under "What visitors'
+// browsers save". A changed name or format would lose people's pins, so also read the old one.
 (() => {
+  // ---- Settings ----
   const CENTER = document.body.dataset.center;
-  const SHORT_PIN_MS = 12 * 60 * 60 * 1000;
+  const SHORT_PIN_MS = 12 * 60 * 60 * 1000; // 12 hours. The buttons' texts also say 12 hours
   // SAVED, from head.html, starts the name of everything saved in the browser.
   const PIN_KEY = `${SAVED}pins`;
   const RECENT_KEY = `${SAVED}recent`;
@@ -9,11 +43,14 @@
   const APPROACH_KEY = `${SAVED}approaches.`; // plus an airport: the approach kinds switched on there
   const MANY_APPROACHES = 20; // with more than this, the approaches get switches
   const FIRST_KINDS = ["ILS", "RNP"]; // the ones on until someone changes them
-  const RECENT_SHOWN = 8;
+  const RECENT_SHOWN = 8; // charts in the row of recent ones
   const RECENT_KEPT = 30; // for each center: spares, to fill the gap when a recent chart gets pinned
+  // $("charts") is short for document.getElementById("charts").
   const $ = (id) => document.getElementById(id);
+  // True on narrow screens. Keep the width the same as in the last part of style.css.
   const phone = matchMedia("(max-width: 760px)");
 
+  // A center's airports, loaded first if they are not here yet. Pins may be for other centers.
   const chartsOf = async (center) => {
     if (!window.CHARTS[center]) await loadScript(`data/${center}.js`);
     return window.CHARTS[center];
@@ -26,15 +63,20 @@
   // Departures and arrivals carry a revision number in their name (AALLE FOUR).
   // Leaving it out lets links and pins follow a chart into the next revision.
   const REVISION = /\s(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE)(?=\s*(\(|,|$))/;
+  // AALLE FOUR (RNAV) becomes AALLE (RNAV). Other types of chart have no revision in their name.
   const stableName = (type, name) => type === "dp" || type === "star" ? name.replace(REVISION, "") : name;
+  // The name as it appears in links: "ILS OR LOC RWY 16L" becomes ils-or-loc-rwy-16l.
   const slug = (type, name) => stableName(type, name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  // The end of a link: #DEN for an airport, or #DEN/iap/ils-or-loc-rwy-16l for a chart.
   const hashOf = (airport, chart) => `#${airport}` + (chart ? `/${chart[0]}/${slug(chart[0], chart[1])}` : "");
+  // Finds a chart by its stored name: the exact name first, then any revision of it.
   const findChart = (airport, type, name) => {
     const charts = airport?.charts.filter((c) => c[0] === type) ?? [];
     return charts.find((c) => c[1] === name) ?? charts.find((c) => slug(type, c[1]) === slug(type, name));
   };
 
   // ---- Airport codes ----
+  // Shows FAA or ICAO codes everywhere on the page, after a change or when the page opens.
   function drawCodes() {
     const codes = codesFor(CENTER);
     document.querySelectorAll("[data-codes]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.codes === codes)));
@@ -48,6 +90,7 @@
     if (shown && openChart) shown.textContent = viewerTitle();
     drawPins();
   }
+  // The two buttons of the switch. The choice is for this center only.
   document.querySelectorAll("[data-codes]").forEach((button) => {
     button.onclick = () => { store.set(CODES_KEY + CENTER, button.dataset.codes); drawCodes(); };
   });
@@ -68,18 +111,22 @@
     }
     return groups;
   }
+  // All pages of the chart that this one belongs to, in order. Just itself if it has one page.
   const pagesOf = (center, airport, chart) =>
     groupPages(window.CHARTS[center][airport].charts).find((group) => group.includes(chart)) ?? [chart];
 
   // The last page opened of each chart, so that its button goes back there: { "DEN/star/sskii-rnav": 2 }.
   // Only later pages are stored, because a chart without an entry opens on its first page.
   const PAGES_KEY = `${SAVED}pages`;
+  // What is stored, or an empty object if there is nothing usable.
   function readPages() {
     let saved;
     try { saved = JSON.parse(store.get(PAGES_KEY)); } catch { /* unreadable, start again */ }
     return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
   }
+  // The name of a chart in that list, the same for all of its pages.
   const pagesId = (airport, [type, name]) => `${airport}/${type}/${slug(type, pageOf(name).name)}`;
+  // Stores which page was opened.
   function rememberPage(center, airport, chart) {
     if (pagesOf(center, airport, chart).length < 2) return;
     const saved = readPages();
@@ -88,6 +135,7 @@
     if (page > 1) saved[id] = page; else delete saved[id];
     store.set(PAGES_KEY, JSON.stringify(saved));
   }
+  // The page a chart button should open: the one opened last, or else the first.
   function lastPage(airport, pages) {
     if (pages.length < 2) return pages[0];
     const page = readPages()[pagesId(airport, pages[0])];
@@ -112,6 +160,7 @@
     const link = make("a", "", text);
     link.href = (center === CENTER ? "" : `${center}.html`) + hashOf(airport, chart);
     link.onclick = (event) => {
+      // Leave clicks that open a new tab or window to the browser.
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       view(center, airport, chart);
@@ -120,7 +169,10 @@
   }
 
   // ---- Kinds of approach ----
-  // Airports with many approaches get a switch for each kind. The first match counts.
+  // Airports with many approaches get a switch for each kind. The first match counts, so the order
+  // matters: a special ILS must be tested before a plain one. Each line has the label on the switch,
+  // its tooltip, and a pattern to find in the chart's name. The last one matches everything.
+  // The labels are also what is stored in visitors' browsers, so do not rename one.
   const KINDS = [
     ["CONV", "Converging approaches", /CONVERGING/],
     ["SPEC", "Special ILS: CAT II, CAT III and SA CAT", /CAT I/],
@@ -131,19 +183,23 @@
     ["VOR", "VOR, TACAN and NDB", /^(HI-)?(VOR|TACAN|NDB)/],
     ["OTH", "Other approaches", /^/],
   ];
+  // The order of the switches on the page.
   const KIND_ORDER = ["ILS", "SPEC", "CONV", "RNP", "GPS", "VOR", "VIS", "OTH"];
   const kindOf = (name) => KINDS.find(([, , test]) => test.test(name))[0];
 
   const unsavedKinds = {}; // by airport, used only while the browser blocks storage
+  // The visitor's choice for this airport, or undefined if they have not made one.
   function savedKinds() {
     let list;
     try { list = JSON.parse(store.get(APPROACH_KEY + airportId)); } catch { /* unreadable, so start as usual */ }
     return Array.isArray(list) ? list : unsavedKinds[airportId];
   }
+  // Stores the choice. The usual choice is not stored, so that later changes to it reach everyone.
   function saveKinds(list, isUsual) {
     const key = APPROACH_KEY + airportId;
     const text = JSON.stringify(list);
     if (isUsual) store.remove(key); else store.set(key, text);
+    // If reading it back gives something else, storage is blocked, so keep it until the page closes.
     unsavedKinds[airportId] = isUsual || store.get(key) === text ? undefined : list;
     drawCharts();
   }
@@ -151,6 +207,8 @@
   // The approaches to show, and their switches. Up to MANY_APPROACHES are all shown, without switches.
   function pickApproaches(groups) {
     if (groups.length <= MANY_APPROACHES) return { shown: groups };
+    // A group is the pages of one chart, so [[, name]] picks out the name of its first page.
+    // present: the kinds this airport has. usual: the ones on by default. on: the ones on now.
     const present = KIND_ORDER.filter((kind) => groups.some(([[, name]]) => kindOf(name) === kind));
     const first = present.filter((kind) => FIRST_KINDS.includes(kind));
     const usual = first.length ? first : present;
@@ -162,6 +220,7 @@
     const switches = make("span", "switches");
     switches.setAttribute("role", "group");
     switches.setAttribute("aria-label", "Kinds of approach to show");
+    // Adds one switch. "next" is the list of kinds that will be on after a click.
     const add = (kind, label, title, isOn, next) => {
       const button = make("button", "", label);
       button.title = title;
@@ -179,6 +238,7 @@
       const letters = new Set(groups.filter(([[, name]]) => kindOf(name) === kind).map(([[, name]]) => name.match(/\) ([S-Z]) /)?.[1]));
       const letter = present.length < 5 && (kind === "RNP" || kind === "GPS") && letters.size === 1 ? [...letters][0] : undefined;
       add(kind, letter ? `${kind} ${letter}` : kind, KINDS.find(([code]) => code === kind)[1], on.includes(kind),
+        // Every kind keeps its state, except the one clicked.
         present.filter((other) => (other === kind) !== on.includes(other)));
     }
     add("ALL", "All", allOn ? "Go back to the usual kinds" : "Show every approach", allOn, allOn ? usual : present);
@@ -186,13 +246,17 @@
   }
 
   // ---- Current page state ----
-  let airportId = null;
-  let openChart = null; // { center, airport, chart }
-  let filter = "all";
+  // Everything that changes while the page is open, apart from what is stored in the browser.
+  let airportId = null; // the airport whose charts are listed, by FAA identifier
+  let openChart = null; // the chart in the viewer: { center, airport, chart }. Can be from another airport
+  let filter = "all"; // the chart type chosen above the list, or "all"
+  // A title with the airport code, such as DEN ILS OR LOC RWY 16L.
   const chartTitle = (name = openChart.chart[1]) => `${codeOf(openChart.center, openChart.airport)} ${name}`;
+  // True if "a", which has the form of openChart, is this chart. Also works when it is null.
   const sameChart = (a, center, airport, chart) =>
     a && a.center === center && a.airport === airport && a.chart[0] === chart[0] && a.chart[1] === chart[1];
 
+  // Lists an airport's charts. Gives false if this center has no such airport.
   function showAirport(id) {
     const airport = airportIn(CENTER, id);
     if (!airport) return false;
@@ -212,6 +276,7 @@
     return true;
   }
 
+  // The name above the list, with the code in the airport's color, taken from its button.
   function drawHeading() {
     const tab = document.querySelector(`[data-airport="${CSS.escape(airportId)}"]`);
     const airspace = [...tab.classList].find((name) => name.startsWith("class-"));
@@ -219,6 +284,7 @@
     $("heading").hidden = false;
   }
 
+  // The buttons that show one chart type. Hidden if the airport has only one.
   function drawFilters() {
     const present = new Set(window.CHARTS[CENTER][airportId].charts.map((c) => c[0]));
     const box = $("filters");
@@ -236,6 +302,7 @@
   // CAT approaches split before the bracket instead, to fit on two lines.
   const splitName = (name) => /^.{1,16} \([^)]*CAT[^)]*\)$/.test(name) ? name.replace(/ (?=\([^)]*CAT)/, "\n") : name.replace(/ (?=RWYS? )/, "\n");
 
+  // One button in the list: the chart name, its page numbers if it has several, and the pin.
   function chartBox(pins, pages) {
     const [type, name] = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
@@ -247,16 +314,19 @@
     link.className = "open";
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
+    // The pin is for the page that is open, or else one that is pinned, or else the one that would open.
     box.append(words, pinButton(pins, open ?? pinned ?? last));
     return box;
   }
 
+  // The whole list: a heading and a group of buttons for each chart type, in the order of SITE.types.
   function drawCharts() {
     if (!airportId) return;
     const pins = readPins();
     const charts = window.CHARTS[CENTER][airportId].charts;
     $("charts").replaceChildren(...Object.entries(SITE.types).flatMap(([type, label]) => {
       const groups = groupPages(charts.filter((c) => c[0] === type));
+      // Leave out types that the airport does not have, or that are filtered out.
       if (!groups.length || (filter !== "all" && filter !== type)) return [];
       const { shown, switches } = type === "iap" ? pickApproaches(groups) : { shown: groups };
       const heading = make("div", `kind t-${type}`);
@@ -268,11 +338,14 @@
     }));
   }
 
+  // ---- Chart viewer ----
+  // Opens a chart: everything that a click on a chart, a pin or a page number does.
   function view(center, airport, chart) {
     const url = SITE.base + encodeURIComponent(chart[2]);
     // Phones cannot show a PDF inside a page, so the chart gets its own tab.
     if (phone.matches) window.open(url, "_blank", "noopener");
     openChart = { center, airport, chart };
+    // Put the chart in the address, so that it can be copied, without adding a step for Back.
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
     addRecent(center, airport, chart);
     rememberPage(center, airport, chart);
@@ -287,12 +360,14 @@
     return chartTitle(pagesOf(center, airport, chart).length > 1 ? pageOf(chart[1]).name : chart[1]);
   };
 
+  // Fills the right side: a line with the title and links, and the PDF below it.
   function drawViewer(url) {
     const title = make("div", "title");
     const { center, airport, chart } = openChart;
     const pages = pagesOf(center, airport, chart);
     title.append(make("span", "", viewerTitle()));
     if (pages.length > 1) title.append(make("span", "page-label", "Page:"), pageLinks(center, airport, pages));
+    // Only in an offline copy: charts kept from an earlier cycle.
     if (SITE.carried?.includes(chart[2])) {
       title.append(make("small", "", `Not changed for cycle ${SITE.cycle}. The dates printed on it are older.`));
     }
@@ -301,6 +376,7 @@
     link.target = "_blank";
     link.rel = "noopener";
     title.append(link);
+    // The browser's own PDF viewer. The text inside only shows if it has none.
     const pdf = make("object");
     pdf.type = "application/pdf";
     pdf.data = `${url}#navpanes=0`; // without the list of pages at the side, in Chrome and Edge
@@ -311,6 +387,8 @@
 
   // ---- Pins ----
   // A pin is { center, airport, type, name, expires }. No expiry means long-term.
+  // "expires" is a moment in milliseconds, as from Date.now().
+  // readList reads the pins or the recent charts, whichever key it is given.
   function readList(key) {
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
@@ -318,10 +396,13 @@
     return Array.isArray(list) ? list.filter((p) => p && Object.hasOwn(SITE.centers, p.center)
       && Object.hasOwn(SITE.types, p.type) && typeof p.airport === "string" && typeof p.name === "string") : [];
   }
+  // Pins that have not expired. The expired ones disappear from storage at the next change.
   const readPins = () => readList(PIN_KEY).filter((p) => !p.expires || p.expires > Date.now());
+  // True if a pin or a recent chart is for this chart, whatever its revision number.
   const pinMatches = (p, center, airport, type, name) =>
     p.center === center && p.airport === airport && p.type === type && slug(type, p.name) === slug(type, name);
 
+  // Stores the pins, and shows them.
   function writePins(pins) {
     store.set(PIN_KEY, JSON.stringify(pins));
     drawCharts();
@@ -342,9 +423,11 @@
       .sort((a, b) => b.opened - a.opened).slice(0, RECENT_SHOWN)
       .sort((a, b) => b.added - a.added);
   }
+  // Puts a chart at the front, and keeps up to RECENT_KEPT for each center.
   function addRecent(center, airport, [type, name]) {
     const now = Date.now();
     const same = (r) => pinMatches(r, center, airport, type, name);
+    // A chart that is in the row already keeps its place there.
     const added = shownRecents(readPins()).find(same)?.added ?? now;
     const recents = readList(RECENT_KEY);
     const others = recents.filter((r) => r.center === center && !same(r)).sort((a, b) => b.opened - a.opened);
@@ -355,6 +438,7 @@
     ]));
   }
 
+  // ---- Pin buttons and the pin rows ----
   // Each click moves a chart on: not pinned, short-term, long-term, not pinned.
   function cyclePin([type, name]) {
     const pins = readPins();
@@ -365,7 +449,9 @@
     writePins(pins);
   }
 
+  // The pin drawing. style.css sets its size, and fills it in for a long-term pin.
   const PIN_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.5h6l-1 5 2.5 3h-9l2.5-3zM8 9.5v5"/></svg>';
+  // The pin in the corner of a chart button.
   function pinButton(pins, chart) {
     const [type, name] = chart;
     const pin = pins.find((p) => pinMatches(p, CENTER, airportId, type, name));
@@ -384,6 +470,7 @@
     return button;
   }
 
+  // Removes all short-term pins, for every center. Shown only if there are any.
   function clearButton() {
     const clear = make("button", "", "Clear short-term");
     clear.id = "clear-short";
@@ -391,6 +478,8 @@
     return clear;
   }
 
+  // The two rows at the top: pinned charts of every center, then recent charts of this one.
+  // It may wait for data of other centers. pinDraw counts the calls, so that only the newest one draws.
   let pinDraw = 0;
   async function drawPins() {
     const draw = ++pinDraw;
@@ -401,6 +490,7 @@
     await Promise.all(centers.map((c) => chartsOf(c).catch(() => failed.add(c))));
     if (draw !== pinDraw) return; // a newer redraw has started
 
+    // Pinned charts. chart is undefined if it is not in this cycle or could not be loaded.
     const nodes = pins.map((pin) => {
       const chart = failed.has(pin.center) ? undefined : findChart(airportIn(pin.center, pin.airport), pin.type, pin.name);
       const box = make("span", `pin t-${pin.type} ${pin.expires ? "short" : "long"}`);
@@ -428,6 +518,7 @@
       box.append(open, remove);
       return box;
     });
+    // Recent charts. These always exist, because shownRecents leaves out the ones that do not.
     const recentNodes = recents.map(({ center, airport, type, name }) => {
       const chart = findChart(airportIn(center, airport), type, name);
       const box = make("span", `pin recent t-${type}`);
@@ -451,13 +542,15 @@
     $("recent").hidden = recentNodes.length === 0;
   }
 
-  // ---- Airport rows, links and page start ----
+  // ---- Airport rows ----
+  // Opens or closes the full list of ECHO airports. A center without any has no button for it.
   function toggleEcho(open) {
     if (!$("echo-toggle")) return;
     $("echo").hidden = !open;
     $("echo-toggle").setAttribute("aria-expanded", String(open));
   }
   $("echo-toggle")?.addEventListener("click", () => toggleEcho($("echo").hidden));
+  // A click on an airport. Unlike a chart, this adds a step, so Back returns to the last airport.
   function pickAirport(id) {
     if (id === airportId) return;
     history.pushState(null, "", hashOf(id));
@@ -465,6 +558,8 @@
   }
   document.querySelectorAll("[data-airport]").forEach((tab) => { tab.onclick = () => pickAirport(tab.dataset.airport); });
 
+  // ---- ECHO airports ----
+  // These are the ones without a control tower or Class B, C or D airspace.
   // Before the ECHO button: this center's pinned ECHO airports, then the last ones opened. Both are in
   // the order of the full ECHO list, where codes that start with a number come last.
   // Recent ones are stored newest first. A pin is { airport, expires }, with no expiry if long-term.
@@ -472,14 +567,17 @@
   const ECHO_PIN_KEY = `${SAVED}echo-pins.${CENTER}`;
   const ECHO_SHOWN = 6;
   const ECHO_KEPT = 30; // spares, to fill the gap when a recent airport gets pinned
+  // True if the airport is in the full ECHO list of this center.
   const isEcho = (id) => typeof id === "string" && Boolean(document.querySelector(`#echo [data-airport="${CSS.escape(id)}"]`));
   function readEcho(key) {
     let list;
     try { list = JSON.parse(store.get(key)); } catch { /* unreadable, start again */ }
     return Array.isArray(list) ? list : [];
   }
+  // Stored airports that are still in this center, and pins that have not expired.
   const recentEcho = () => readEcho(ECHO_KEY).filter(isEcho);
   const echoPins = () => readEcho(ECHO_PIN_KEY).filter((p) => isEcho(p?.airport) && (!p.expires || p.expires > Date.now()));
+  // Called for every airport that is opened. Only ECHO airports are added.
   function addEcho(id) {
     if (isEcho(id)) {
       store.set(ECHO_KEY, JSON.stringify([id, ...recentEcho().filter((other) => other !== id)].slice(0, ECHO_KEPT)));
@@ -497,12 +595,15 @@
     store.set(ECHO_PIN_KEY, JSON.stringify(pins));
     drawEcho();
   };
+  // The pinned and recent ECHO airports, and the "Pin airport" button beside the heading.
   function drawEcho() {
     const box = $("echo-recent");
     if (!box) return; // no ECHO airports in this center
     const pins = echoPins();
     const hoursLeft = (pin) => Math.max(1, Math.ceil((pin.expires - Date.now()) / 3600000));
+    // The row is about to be replaced, so remember which button a keyboard user was on.
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.airport : null;
+    // One airport button. Built like the ones in center.html.
     const tabOf = (id, pin) => {
       const tab = make("button", "tab class-e", codeOf(CENTER, id));
       tab.dataset.airport = id;
@@ -521,6 +622,7 @@
     box.replaceChildren(...tabs);
     tabs.find((tab) => tab.dataset.airport === focused)?.focus();
 
+    // The button beside the heading: hidden, "Pin airport", "Pinned 12h" or "Pinned".
     const button = $("pin-airport");
     const pin = pins.find((p) => p.airport === airportId);
     button.hidden = !isEcho(airportId);
@@ -529,7 +631,10 @@
     button.append(!pin ? "Pin airport" : pin.expires ? `Pinned ${hoursLeft(pin)}h` : "Pinned");
     button.title = !pin ? "Pin for 12 hours" : pin.expires ? "Pinned for 12 hours. Click to keep it" : "Pinned until removed. Click to remove";
   }
+
+  // ---- Center menu ----
   let allCenters = false; // true once More is chosen
+  // With centers picked on the Preferences page, the menu shows those, this one, and "More...".
   function drawCenterMenu() {
     const byName = store.get(ORDER_KEY) === "name";
     const label = ([id, name]) => byName ? `${name} ${id}` : `${id} ${name}`;
@@ -555,12 +660,16 @@
     try { event.target.showPicker(); } catch { /* not allowed */ }
   };
 
+  // ---- Links and page start ----
+  // Opens what the address asks for: ZDV.html#DEN or #KDEN for an airport, and
+  // ZDV.html#DEN/iap/ils-or-loc-rwy-16l for a chart.
   function openFromLink() {
     let parts;
     try { parts = decodeURIComponent(location.hash.slice(1)).split("/"); } catch { return; }
     const [code, type, name] = parts;
     if (!code) return;
     const airports = window.CHARTS[CENTER];
+    // Accept an FAA identifier or an ICAO code. Keep an unknown one as it is, for the message.
     const id = airports[code.toUpperCase()] ? code.toUpperCase()
       : Object.keys(airports).find((key) => airports[key].icao === code.toUpperCase()) ?? code;
     if (!showAirport(id)) {
@@ -569,24 +678,29 @@
     }
     if (!type) return;
     const chart = window.CHARTS[CENTER][airportId].charts.find((c) => c[0] === type && slug(c[0], c[1]) === name);
+    // On a phone a chart opens in its own tab, which browsers only allow after a click.
     if (!chart) $("viewer").replaceChildren(make("p", "hint", `That chart is not in FAA cycle ${SITE.cycle}. It may have been withdrawn or renamed.`));
     else if (!phone.matches) view(CENTER, airportId, chart);
   }
 
+  // Shows the red warning once the cycle has ended.
   function checkExpiry() {
     const late = markCycle(); // from footer.html
     $("expired").hidden = !late;
     if (late) $("expired").textContent = `These charts expired on ${SITE.end.slice(0, 10)}. Do not rely on them until the site updates.`;
   }
 
+  // The part after # changed, by a link, by hand or by Back and Forward.
   window.addEventListener("hashchange", openFromLink);
   window.addEventListener("popstate", () => { if (!location.hash) location.reload(); });
   // Something stored may have changed: in another tab, or on the Preferences page before going Back.
   const drawStored = () => { drawCenterMenu(); drawCharts(); drawCodes(); };
   window.addEventListener("storage", (event) => { if (event.key !== `${SAVED}center`) drawStored(); });
   window.addEventListener("pageshow", (event) => { if (event.persisted) drawStored(); });
+  // Every 5 minutes, for pages left open: the expiry warning, and pins that run out.
   setInterval(() => { checkExpiry(); drawCharts(); drawPins(); drawEcho(); }, 5 * 60 * 1000);
 
+  // What runs when the page opens. The first page uses the stored center next time.
   store.set(`${SAVED}center`, CENTER);
   setUpSearch(CENTER);
   drawCenterMenu();

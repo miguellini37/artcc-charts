@@ -48,6 +48,7 @@ class Server(BaseHTTPRequestHandler):
         else:
             self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        # Leave this many bytes off the end, to act like a connection that broke.
         cut = site.cuts.pop() if site.cuts else 0
         self.wfile.write(body[:len(body) - cut])
         if cut or site.hangs_up:  # without the warning that a "Connection: close" header would give
@@ -71,6 +72,8 @@ class DownloadTest(unittest.TestCase):
     def setUp(self):
         """Start the server and make a temporary folder."""
         self.site = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        # What the server offers, whether it zips, what it answered, how many bytes to cut from coming
+        # answers, how often it was connected to, and whether it keeps or drops connections.
         self.site.body, self.site.changed, self.site.zips = BODY, FIRST, True
         self.site.answers, self.site.cuts = [], []
         self.site.connections, self.site.stays_open, self.site.hangs_up = 0, False, False

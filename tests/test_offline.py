@@ -15,6 +15,7 @@ from artcc_charts.cycle import Cycle, parse_faa_date
 from artcc_charts.fetch import NotAtFAA
 from tests import sample
 
+# The cycle most tests start in, and every ZDV chart in tests/sample.py.
 FIRST = Cycle(parse_faa_date("0901Z  11/26/26"))
 ZDV = {"09077PLAINS.PDF", "09077AALLE.PDF", "09077AALLE_C.PDF", "09077IL7.PDF", "SW1TO.PDF",
        "09077AD.PDF", "09077XYZ.PDF", "DBRRY.PDF", "R29.PDF", "R14.PDF"}
@@ -29,6 +30,7 @@ class OfflineTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.out = self.folder / "offline"
+        # PDF names that the pretend server does not have, and ones that fail to download.
         self.absent, self.down = set(), set()
         self.corrections = {}  # (cycle, PDF name) and how many days after the cycle was posted
 
@@ -51,6 +53,7 @@ class OfflineTest(unittest.TestCase):
         def last_changed(url, _connection=None):
             """Date a chart: some weeks before its cycle, or later if it was corrected."""
             number, name = url.split("/")[-2:]
+            # A chart's address ends in its cycle and PDF name. 21 is days before the cycle, 86400 seconds a day.
             start = {c.id: c.start for c in (FIRST, FIRST.next, FIRST.next.next)}[number]
             return start.timestamp() + (self.corrections.get((number, name), 0) - 21) * 86400
 

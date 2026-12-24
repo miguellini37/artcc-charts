@@ -97,6 +97,8 @@ An urgent fix can go straight to `main`. Then do step 1, so that `dev` has it to
 
 ## Change what it shows
 
+For step-by-step changes and a tour of the code, see [MAINTAINING.md](MAINTAINING.md).
+
 - `artcc_charts/static/flyer.webp` is the flyer that opens over the first page and heads the About
   page. To change it, replace the file, and update its description and size in
   `artcc_charts/templates/flyer-image.html`.
