@@ -1,13 +1,16 @@
 """The cycle dates, the FAA file reader, the checks and the build command."""
 
+import hashlib
+import re
 import tempfile
 import unittest
+from base64 import b64encode
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 from artcc_charts import __main__ as cli
-from artcc_charts import checks, fetch, parse
+from artcc_charts import checks, fetch, parse, render
 from artcc_charts.cycle import Cycle, parse_faa_date
 from tests import sample
 
@@ -73,6 +76,37 @@ class ParseTest(unittest.TestCase):
         """Empty tags written the short way are read like any others."""
         files = sample.write(self.folder, index_edit=lambda t: t.replace("<useraction></useraction>", "<useraction/>"))
         self.assertEqual(len(load(files).centers["ZDV"]), 4)
+
+    def test_unusual_identifiers_and_file_names_are_left_out(self):
+        """An airport or chart whose identifier or PDF name could mean something to a browser is skipped."""
+        def add(text):
+            charts = "".join(sample.record("IAP", name, pdf) for name, pdf in [
+                ("GOOD", "GOOD.PDF"), ("FOLDER", "../UP.PDF"), ("ADDRESS", "javascript:X.PDF"), ("LETTERS", "&#1072;.PDF")])
+            airports = "".join(
+                f'<airport_name ID="ODD" apt_ident="{ident}" icao_ident="">{charts}</airport_name>'
+                for ident in ["__proto__", "constructor", "X/Y", "A B", "den", "ODD"])
+            return text.replace("</digital_tpp>", f'<state_code ID="CO"><city_name ID="X">{airports}</city_name></state_code></digital_tpp>')
+        index = parse.read_index(sample.write(self.folder, index_edit=add)["metafile"])
+        self.assertEqual(sorted(set(index.airports) - {a[3] for a in sample.AIRPORTS}), ["ODD"])
+        self.assertEqual([c.pdf for c in index.airports["ODD"].charts], ["GOOD.PDF"])
+
+    def test_pages_allow_only_their_own_scripts(self):
+        """Every page names each script written inside it in its policy, and allows no others."""
+        data = load(sample.write(self.folder))
+        render.write_site(data, self.folder / "site")
+        pages = sorted((self.folder / "site").rglob("*.html"))
+        self.assertGreater(len(pages), 6)
+        for page in pages:
+            text = page.read_text(encoding="utf-8")
+            policy = re.search(r'Content-Security-Policy" content="([^"]+)"', text).group(1)
+            self.assertNotIn("unsafe-inline", policy.split("style-src")[0], page.name)
+            self.assertIn("object-src https://aeronav.faa.gov;", policy)
+            scripts = re.findall(r"<script>(.*?)</script>", text, re.DOTALL)
+            self.assertTrue(scripts, page.name)
+            for script in scripts:
+                self.assertIn(f"'sha256-{b64encode(hashlib.sha256(script.encode()).digest()).decode()}'", policy, page.name)
+            # Nothing in a page may need a policy that it does not have.
+            self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=|javascript:", text), page.name)
 
     def test_missing_column_is_clear(self):
         """A column the FAA has removed is named in the error."""
