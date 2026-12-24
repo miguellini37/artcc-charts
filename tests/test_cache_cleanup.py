@@ -5,12 +5,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from artcc_charts import cache_cleanup as cleanup
 from artcc_charts.cache_cleanup import prune_chart_copies, prune_old_cycles
 from tests import sample
 
 
 class CacheCleanupTest(unittest.TestCase):
     def setUp(self):
+        if not cleanup.SAFE_CACHE_CLEANUP:
+            self.skipTest("descriptor-relative cache cleanup is unavailable")
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -57,20 +60,72 @@ class CacheCleanupTest(unittest.TestCase):
 
     def test_concurrent_addition_survives_old_cycle_cleanup(self):
         charts = self.make_cycle()
-        original = Path.unlink
+        original = cleanup._regular_at
         added = False
 
-        def add_before_unlink(path, *args, **kwargs):
+        def add_before_unlink(folder_fd, name):
             nonlocal added
-            if path.name == "09077IL7.PDF" and not added:
+            if name == "09077IL7.PDF" and not added:
                 added = True
                 (charts / "personal.txt").write_text("keep")
-            return original(path, *args, **kwargs)
+            return original(folder_fd, name)
 
-        with mock.patch.object(Path, "unlink", add_before_unlink):
+        with mock.patch.object(cleanup, "_regular_at", add_before_unlink):
             prune_old_cycles(self.cache, set())
         self.assertEqual((charts / "personal.txt").read_text(), "keep")
         self.assertTrue((self.cycle / "metafile.xml").exists())
+
+    def test_current_chart_parent_swap_cannot_delete_elsewhere(self):
+        """A replacement link at the charts pathname cannot redirect file removal."""
+        charts = self.cycle / "charts"
+        charts.mkdir(parents=True)
+        (charts / "09077IL7.PDF").write_text("cached")
+        other = self.root / "other"
+        other.mkdir()
+        (other / "09077IL7.PDF").write_text("keep")
+        original = cleanup._regular_at
+        moved = False
+
+        def swap(folder_fd, name):
+            nonlocal moved
+            if name == "09077IL7.PDF" and not moved:
+                moved = True
+                charts.rename(self.cycle / "moved")
+                charts.symlink_to(other, target_is_directory=True)
+            return original(folder_fd, name)
+
+        try:
+            with mock.patch.object(cleanup, "_regular_at", swap):
+                prune_chart_copies(charts, {"09077IL7.PDF"})
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        self.assertEqual((other / "09077IL7.PDF").read_text(), "keep")
+        self.assertFalse((self.cycle / "moved" / "09077IL7.PDF").exists())
+
+    def test_old_cycle_chart_parent_swap_cannot_delete_elsewhere(self):
+        """Old-cycle pruning keeps a PDF outside the opened charts directory."""
+        charts = self.make_cycle()
+        other = self.root / "other"
+        other.mkdir()
+        (other / "09077IL7.PDF").write_text("keep")
+        original = cleanup._regular_at
+        moved = False
+
+        def swap(folder_fd, name):
+            nonlocal moved
+            if name == "09077IL7.PDF" and not moved:
+                moved = True
+                charts.rename(self.cycle / "moved")
+                charts.symlink_to(other, target_is_directory=True)
+            return original(folder_fd, name)
+
+        try:
+            with mock.patch.object(cleanup, "_regular_at", swap):
+                prune_old_cycles(self.cache, set())
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        self.assertEqual((other / "09077IL7.PDF").read_text(), "keep")
+        self.assertFalse((self.cycle / "moved" / "09077IL7.PDF").exists())
 
     def test_current_chart_cleanup_preserves_other_files(self):
         charts = self.cycle / "charts"

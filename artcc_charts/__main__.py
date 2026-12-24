@@ -28,7 +28,7 @@ from pathlib import Path
 from . import offline
 from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
-from .config import CENTERS, DEFAULT_CENTER, MAX_BROKEN_SAMPLES, SINGLE_CENTER_SITES
+from .config import CENTERS, CENTERS_PER_BROKEN_CHART, DEFAULT_CENTER, SINGLE_CENTER_SITES
 from .cycle import Cycle
 from .fetch import fetch_cycle
 from .parse import (PDF_NAME, sort_airports_into_centers, read_airports, read_airspace_classes,
@@ -46,11 +46,17 @@ ATOMIC_SUMMARY = DIR_FD_CLEANUP and os.rename in os.supports_dir_fd
 # build.json records the cycle and each center's counts. Once all files are in place,
 # mark_site_files adds their names so a later build can protect files added by the user.
 def load_previous(out: Path) -> dict | None:
-    """Read the summary of the site already in the output folder, if there is one."""
+    """Read the summary of the site already in the output folder, if there is a usable one."""
     try:
-        return json.loads((out / "build.json").read_text(encoding="utf-8"))
+        summary = json.loads((out / "build.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
+    except ValueError:  # damaged
+        summary = None
+    if isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys():
+        return summary
+    print(f"Note: {out / 'build.json'} is damaged, so this build is not compared with the last one")
+    return None
 
 
 def site_entries(folder: Path) -> set[str]:
@@ -138,7 +144,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
     """Recognize files written by older builds, which did not record a manifest."""
     # The publish job also stages only last-build.json as build.json before a new build.
     if entries == {"build.json"}:
-        return entries
+        return entries if summary is not None else None
     try:
         text = (folder / "data" / "site.js").read_text(encoding="utf-8")
         if not text.startswith("window.SITE="):
@@ -156,7 +162,7 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
         if not isinstance(centers, dict) or not centers.keys() <= CENTERS.keys():
             return None
         allowed = {"data/", "data/site.js", "data/airports.js", "index.html", "about.html", "preferences.html"}
-        if summary:
+        if "build.json" in entries:
             allowed.add("build.json")
         allowed.update(path.name for path in (ROOT / "artcc_charts" / "static").iterdir() if path.is_file())
         for center in centers:
@@ -211,12 +217,15 @@ def checked_site_entries(folder: Path) -> set[str] | None:
         return set()
     try:
         entries = site_entries(folder)
+    except (OSError, ValueError):
+        return None
+    try:
         summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
         if not isinstance(summary, dict) or not {"cycle", "centers"} <= summary.keys():
             return None
-    except FileNotFoundError:
-        summary = None  # a build that stopped partway has no build.json yet
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
+        summary = None  # missing or damaged; site.js can identify an older build
+    except OSError:
         return None
     if summary and MANIFEST_KEY in summary:
         listed = summary[MANIFEST_KEY]
@@ -435,19 +444,19 @@ def main() -> int:
         print(f"Note: unknown FAA chart type {code!r} on {count} charts, shown under Other")
     for ident, center in data.unplaced:
         print(f"Note: {ident} left out, no matching center (FAA says {center or 'nothing'})")
+    for ident in data.unused_overrides:
+        print(f"Note: overrides.csv moves {ident}, but the FAA lists no charts there. Use the FAA identifier, such as DEN")
     print(f"{len(data.excluded)} airports left out because they are not under an ARTCC")
 
     # ---- 4. Checks ----
     found = find_problems(data, cycle, previous)
     if not found and not args.offline:  # an offline copy downloads them all instead
-        broken = find_broken_charts(data)
-        # The FAA lists a chart now and then whose PDF is not there. That must not hold back a whole
-        # cycle, so a few are only noted. Moved or renamed files make nearly every sample fail.
-        if len(broken) > MAX_BROKEN_SAMPLES:
-            found = [f"chart does not open: {name}" for name in broken]
+        broken = [f"chart does not open: {name}" for name in find_broken_charts(data)]
+        if len(broken) > len(data.centers) // CENTERS_PER_BROKEN_CHART:
+            found = broken
         else:
-            for name in broken:
-                print(f"Note: chart does not open at the FAA: {name}")
+            for text in broken:
+                print(f"Note: {text!r}")  # !r keeps text from the FAA on one line of the log
     if found:
         print("FAILED checks:", *found, sep="\n  ", file=sys.stderr)
         print("The existing site was left as it is.", file=sys.stderr)

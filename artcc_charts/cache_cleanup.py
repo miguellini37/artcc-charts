@@ -1,83 +1,150 @@
-"""Remove cached FAA files without deleting files added to the cache by someone else."""
+"""Remove cached FAA files without deleting other files in the cache."""
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 from pathlib import Path
 
 from .parse import PDF_NAME, read_index
 
 _CYCLE = re.compile(r"[0-9]{4}")
 _CYCLE_FILES = {"metafile.xml", "apt.zip", "cls_arsp.zip"}
+_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+# Without directory-relative operations, automatic cleanup cannot safely follow a changing path.
+SAFE_CACHE_CLEANUP = os.name != "nt" and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW") \
+    and {os.open, os.stat, os.unlink, os.rmdir} <= os.supports_dir_fd and os.listdir in os.supports_fd
 
 
-def _plain_file(path: Path) -> bool:
-    return not path.is_symlink() and path.is_file()
+def _open_dir(path: Path) -> int | None:
+    """Open every directory component without following a link in the cache path."""
+    if not SAFE_CACHE_CLEANUP:
+        return None
+    # Some systems make /var an alias for /private/var. Resolve once, then hold
+    # descriptors for the resulting path so later link changes cannot redirect it.
+    absolute = Path(os.path.realpath(os.path.abspath(path)))
+    try:
+        fd = os.open(absolute.anchor, _FLAGS)
+    except OSError:
+        return None
+    try:
+        for part in absolute.parts[1:]:
+            next_fd = os.open(part, _FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except OSError:
+        os.close(fd)
+        return None
 
 
-def _plain_dir(path: Path) -> bool:
-    return not path.is_symlink() and path.is_dir()
+def _regular_at(folder_fd: int, name: str) -> bool:
+    """A regular file at this directory entry, without following a link."""
+    try:
+        return stat.S_ISREG(os.stat(name, dir_fd=folder_fd, follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+
+
+def _same_dir_entry(parent_fd: int, name: str, opened_fd: int) -> bool:
+    """True if this name still refers to the directory already opened."""
+    try:
+        current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        opened = os.fstat(opened_fd)
+        return stat.S_ISDIR(current.st_mode) and (current.st_dev, current.st_ino) == (opened.st_dev, opened.st_ino)
+    except OSError:
+        return False
 
 
 def prune_chart_copies(folder: Path, names: set[str]) -> None:
-    """Remove known copied PDFs, leaving any other files in this cache folder."""
-    if not _plain_dir(folder):
+    """Remove only named chart copies, leaving any other files in this cache folder."""
+    parent_fd = _open_dir(folder.parent)
+    if parent_fd is None:
         return
-    for name in names:
-        if not PDF_NAME.fullmatch(name):
-            continue
-        path = folder / name
-        try:
-            if _plain_file(path):
-                path.unlink()
-        except OSError:
-            pass  # cache cleanup must not turn a finished build into a failure
     try:
-        folder.rmdir()  # an added file keeps the folder in place
-    except OSError:
-        pass
+        try:
+            chart_fd = os.open(folder.name, _FLAGS, dir_fd=parent_fd)
+        except OSError:
+            return
+        try:
+            for name in names:
+                if PDF_NAME.fullmatch(name) and _regular_at(chart_fd, name):
+                    try:
+                        os.unlink(name, dir_fd=chart_fd)
+                    except OSError:
+                        pass  # cache cleanup must not turn a finished build into a failure
+            if _same_dir_entry(parent_fd, folder.name, chart_fd):
+                try:
+                    os.rmdir(folder.name, dir_fd=parent_fd)  # an added file keeps it in place
+                except OSError:
+                    pass
+        finally:
+            os.close(chart_fd)
+    finally:
+        os.close(parent_fd)
 
 
 def prune_old_cycles(cache: Path, keep: set[str]) -> None:
-    """Remove complete old FAA cache folders only when every entry is recognized."""
-    if not _plain_dir(cache):
+    """Remove old FAA cache entries only when every entry is recognized."""
+    cache_fd = _open_dir(cache)
+    if cache_fd is None:
         return
     try:
-        folders = list(cache.iterdir())
-    except OSError:
-        return
-    for folder in folders:
-        if not _CYCLE.fullmatch(folder.name) or folder.name in keep or not _plain_dir(folder):
-            continue
-        index_path = folder / "metafile.xml"
-        if not _plain_file(index_path):
-            continue
         try:
-            index = read_index(index_path)
-            if index.cycle != folder.name:
+            cycles = os.listdir(cache_fd)
+        except OSError:
+            return
+        for cycle in cycles:
+            if not _CYCLE.fullmatch(cycle) or cycle in keep:
                 continue
-            pdf_names = {chart.pdf for airport in index.airports.values() for chart in airport.charts}
-            top = list(folder.iterdir())
-            if any(path.name not in _CYCLE_FILES | {"charts"} or path.is_symlink()
-                   or (not path.is_dir() if path.name == "charts" else not path.is_file()) for path in top):
+            try:
+                cycle_fd = os.open(cycle, _FLAGS, dir_fd=cache_fd)
+            except OSError:
                 continue
-            charts = folder / "charts"
-            chart_files = list(charts.iterdir()) if charts.exists() else []
-            if any(path.name not in pdf_names or not _plain_file(path) for path in chart_files):
-                continue
-            # Only names read from the validated index are unlinked. A file added during this
-            # cleanup makes rmdir fail and remains available to its owner.
-            for path in chart_files:
-                path.unlink()
-            if charts.exists():
-                charts.rmdir()
-            if any(path.name not in _CYCLE_FILES or not _plain_file(path) for path in folder.iterdir()):
-                continue
-            for name in ("apt.zip", "cls_arsp.zip", "metafile.xml"):
-                path = folder / name
-                if path.exists():
-                    path.unlink()
-            folder.rmdir()
-        except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError):
-            # A partial, changed or inaccessible cache is left for the next run or manual review.
-            continue
+            try:
+                _prune_cycle(cache, cache_fd, cycle, cycle_fd)
+            finally:
+                os.close(cycle_fd)
+    finally:
+        os.close(cache_fd)
+
+
+def _prune_cycle(cache: Path, cache_fd: int, cycle: str, cycle_fd: int) -> None:
+    """Delete known files through held descriptors, so a parent swap cannot redirect deletion."""
+    if not _same_dir_entry(cache_fd, cycle, cycle_fd) or not _regular_at(cycle_fd, "metafile.xml"):
+        return
+    try:
+        index = read_index(cache / cycle / "metafile.xml")
+        if index.cycle != cycle or not _same_dir_entry(cache_fd, cycle, cycle_fd):
+            return
+        pdf_names = {chart.pdf for airport in index.airports.values() for chart in airport.charts}
+        top = os.listdir(cycle_fd)
+        if any(name not in _CYCLE_FILES | {"charts"} for name in top):
+            return
+        if any(not _regular_at(cycle_fd, name) for name in top if name != "charts"):
+            return
+        if "charts" in top:
+            chart_fd = os.open("charts", _FLAGS, dir_fd=cycle_fd)
+            try:
+                chart_names = os.listdir(chart_fd)
+                if any(name not in pdf_names or not _regular_at(chart_fd, name) for name in chart_names):
+                    return
+                for name in chart_names:
+                    os.unlink(name, dir_fd=chart_fd)
+                if not _same_dir_entry(cycle_fd, "charts", chart_fd):
+                    return
+                os.rmdir("charts", dir_fd=cycle_fd)
+            finally:
+                os.close(chart_fd)
+        remaining = os.listdir(cycle_fd)
+        if any(name not in _CYCLE_FILES or not _regular_at(cycle_fd, name) for name in remaining):
+            return
+        for name in ("apt.zip", "cls_arsp.zip", "metafile.xml"):
+            if name in remaining:
+                os.unlink(name, dir_fd=cycle_fd)
+        if _same_dir_entry(cache_fd, cycle, cycle_fd):
+            os.rmdir(cycle, dir_fd=cache_fd)
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError):
+        # A partial, changed or inaccessible cache is left for review.
+        return
