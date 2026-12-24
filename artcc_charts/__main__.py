@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -25,6 +26,39 @@ def load_previous(out: Path) -> dict | None:
         return json.loads((out / "build.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
+
+
+def is_ours(folder: Path) -> bool:
+    """True if a folder can be replaced: it is missing, empty, or holds a site this script wrote."""
+    if not folder.exists():
+        return True
+    if not folder.is_dir():
+        return False
+    if not any(folder.iterdir()):
+        return True
+    try:
+        summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
+        return isinstance(summary, dict) and {"cycle", "centers"} <= summary.keys()
+    except (OSError, ValueError):
+        pass
+    # A build that stopped partway has no build.json yet.
+    try:
+        return (folder / "data" / "site.js").read_text(encoding="utf-8").startswith("window.SITE=")
+    except (OSError, ValueError):
+        return False
+
+
+def not_ours(out: Path) -> list[Path]:
+    """List the folders a build would replace or delete that this script did not write."""
+    beside = [out.with_name(out.name + ending) for ending in (".new", ".old")]
+    return [folder for folder in (out, *beside) if not is_ours(folder)]
+
+
+def clear_old_cycles(cache: Path, keep: set[str]) -> None:
+    """Delete the FAA files of other cycles, and leave anything else in the cache folder alone."""
+    for folder in cache.iterdir():
+        if re.fullmatch(r"\d{4}", folder.name) and folder.name not in keep and (folder / "metafile.xml").is_file():
+            shutil.rmtree(folder)
 
 
 def swap_in(new: Path, out: Path) -> None:
@@ -53,6 +87,11 @@ def main() -> int:
     unknown = set(args.centers) - set(CENTERS)
     if unknown:
         parser.error(f"unknown center: {', '.join(sorted(unknown))}")
+    args.out = args.out.resolve()
+    blocked = not_ours(args.out)
+    if blocked:
+        parser.error(f"{', '.join(map(str, blocked))} holds files that this script did not write, and building "
+                     "would delete them. Choose a new or empty folder for --out.")
 
     cycle = Cycle.current()
     if args.cycle == "next":
@@ -95,9 +134,7 @@ def main() -> int:
     shutil.rmtree(new, ignore_errors=True)
     write_site(data, new)
     swap_in(new, args.out)
-    for folder in args.cache.iterdir():
-        if folder.is_dir() and folder.name not in (cycle.id, Cycle.current().id):
-            shutil.rmtree(folder)
+    clear_old_cycles(args.cache, {cycle.id, Cycle.current().id})
 
     airports = sum(len(a) for a in data.centers.values())
     charts = sum(len(a.charts) for group in data.centers.values() for a in group)

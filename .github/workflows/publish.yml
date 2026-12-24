@@ -30,8 +30,8 @@ jobs:
       built: ${{ steps.build.outputs.built }}
       summary: ${{ steps.build.outputs.summary }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
@@ -41,7 +41,7 @@ jobs:
       - name: Find the FAA cycle
         id: cycle
         run: python -c "from artcc_charts.cycle import Cycle; print('id=' + Cycle.current().id)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cache
           key: faa-${{ steps.cycle.outputs.id }}
@@ -59,7 +59,7 @@ jobs:
             echo "built=true" >> "$GITHUB_OUTPUT"
             echo "summary=$(tr -d '\n' < site/build.json)" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: steps.build.outputs.built == 'true'
         with:
           path: site
@@ -77,10 +77,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       # Recorded only after the site is up, so a failed publish is tried again. The
       # commit each cycle also stops GitHub pausing the schedule for inactivity.
-      - uses: actions/checkout@v7
+      # Starts from the branch as it is now, which may have moved on during the build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
       - name: Record the published cycle
         env:
           SUMMARY: ${{ needs.build.outputs.summary }}
@@ -88,7 +91,8 @@ jobs:
           python3 -c 'import json, os; print(json.dumps(json.loads(os.environ["SUMMARY"]), indent=2))' > last-build.json
           git add last-build.json
           if ! git diff --cached --quiet; then
-            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "Publish FAA cycle $(python3 -c 'import json; print(json.load(open("last-build.json"))["cycle"])')"
-            git push
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Publish FAA cycle $(python3 -c 'import json; print(json.load(open("last-build.json"))["cycle"])')"
+            git push || { git pull --rebase && git push; }
           fi

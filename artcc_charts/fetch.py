@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import gzip
+import http.client
 import os
 import shutil
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
 
@@ -54,7 +56,7 @@ def download(url: str, target: Path) -> Path:
             partial.replace(target)
             print(f"Downloaded {url}")
             return target
-        except (OSError, EOFError) as error:
+        except (OSError, EOFError, http.client.HTTPException) as error:
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
                 print(f"No change to {url}")
@@ -65,15 +67,30 @@ def download(url: str, target: Path) -> Path:
     raise AssertionError("unreachable")
 
 
+def check_kind(path: Path) -> None:
+    """Delete a file that is not what the FAA should have sent, such as an error page, so a later run gets it again."""
+    if path.suffix == ".zip":
+        good = zipfile.is_zipfile(path)
+    else:
+        with open(path, "rb") as file:
+            good = b"<digital_tpp" in file.read(1000)
+    if not good:
+        path.unlink()
+        raise RuntimeError(f"the FAA sent something else in place of {path.name}. Run this again later.")
+
+
 def fetch_cycle(cycle: Cycle, cache: Path) -> dict[str, Path]:
     """Get a cycle's three FAA files and return where each one is."""
     folder = cache / cycle.id
     date = f"{cycle.start:%d_%b_%Y}"
-    return {
+    files = {
         "metafile": download(METAFILE_URL.format(cycle=cycle.id), folder / "metafile.xml"),
         "airports": download(NASR_URL.format(date=date, group="APT"), folder / "apt.zip"),
         "airspace": download(NASR_URL.format(date=date, group="CLS_ARSP"), folder / "cls_arsp.zip"),
     }
+    for path in files.values():
+        check_kind(path)
+    return files
 
 
 def is_pdf(url: str) -> bool:
@@ -81,5 +98,5 @@ def is_pdf(url: str) -> bool:
     try:
         with _open(url, "HEAD") as response:
             return response.status == 200 and "pdf" in response.headers.get("Content-Type", "").lower()
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return False

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .config import (CHART_BASE, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
+from .config import (CHART_BASE, CHECK_WAITS, MAX_CENTER_SHRINK, MAX_UNPLACED_AIRPORTS,
                      MIN_CHARTS_PER_CENTER)
 from .cycle import Cycle
 from .fetch import is_pdf
@@ -56,6 +57,9 @@ def broken_samples(data: SiteData) -> list[str]:
                 by_type.setdefault(chart.type, (center, airport.ident, chart))
         samples += by_type.values()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        works = pool.map(lambda sample: is_pdf(base + sample[2].pdf), samples)
-        return [f"{center} {ident} {chart.name} ({chart.pdf})"
-                for (center, ident, chart), ok in zip(samples, works) if not ok]
+        for wait in (0, *CHECK_WAITS):  # ask again only about the charts that failed
+            if samples:
+                time.sleep(wait)
+            works = list(pool.map(lambda sample: is_pdf(base + sample[2].pdf), samples))
+            samples = [sample for sample, ok in zip(samples, works) if not ok]
+    return [f"{center} {ident} {chart.name} ({chart.pdf})" for center, ident, chart in samples]
