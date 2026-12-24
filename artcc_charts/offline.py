@@ -158,12 +158,15 @@ def collect_charts(data: SiteData, cycle: Cycle, previous: dict | None, old: Pat
     return SavedCharts(files, sorted(keep & has_old_dates), sorted(missing), len(to_get) - len(missing))
 
 
-def copy_charts_into_site(saved: SavedCharts, site: Path) -> None:
-    """Put the gathered PDFs into the new site folder."""
+def copy_charts_into_site(saved: SavedCharts, site: Path) -> set[str]:
+    """Put the gathered PDFs into the new site folder and return their relative names."""
     folder = site / FOLDER
     folder.mkdir()
+    written = {f"{FOLDER}/"}
     for name, source in saved.files.items():
         try:
             os.link(source, folder / name)  # a second name for the same file, which takes no extra space
         except OSError:  # some drives cannot do that, so make a real copy
             shutil.copy2(source, folder / name)
+        written.add(f"{FOLDER}/{name}")
+    return written

@@ -18,13 +18,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
-import shutil
+import os
+import secrets
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 from . import offline
+from .cache_cleanup import prune_chart_copies, prune_old_cycles as clear_old_cycles
 from .checks import find_broken_charts, find_problems
 from .config import CENTERS, DEFAULT_CENTER, MAX_BROKEN_SAMPLES, SINGLE_CENTER_SITES
 from .cycle import Cycle
@@ -36,6 +38,9 @@ from .render import write_site
 # The repository folder.
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_KEY = "files"
+DIR_FD_CLEANUP = os.name != "nt" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") \
+    and {os.open, os.unlink, os.rmdir} <= os.supports_dir_fd
+ATOMIC_SUMMARY = DIR_FD_CLEANUP and os.rename in os.supports_dir_fd
 
 
 # build.json records the cycle and each center's counts. Once all files are in place,
@@ -65,11 +70,58 @@ def site_entries(folder: Path) -> set[str]:
     return entries
 
 
-def mark_site_files(folder: Path) -> None:
-    """Record what a finished build wrote, so later builds can spot added files."""
-    summary = load_previous(folder)
-    summary[MANIFEST_KEY] = sorted(site_entries(folder) - {"build.json"})
-    (folder / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+def mark_site_files(folder: Path, expected: set[str]) -> None:
+    """Record only files this build wrote, never a file added while it was running."""
+    try:
+        actual = site_entries(folder)
+    except ValueError as error:
+        raise OSError(str(error)) from error
+    if actual != expected:
+        raise OSError(f"{folder} changed while the site was being written")
+    summary_path = folder / "build.json"
+
+    def with_manifest(summary: dict | None) -> str:
+        if not isinstance(summary, dict) or "build.json" not in expected:
+            raise OSError(f"{folder} has no finished build summary")
+        summary[MANIFEST_KEY] = sorted(expected - {"build.json"})
+        return json.dumps(summary, indent=2) + "\n"
+
+    if ATOMIC_SUMMARY:
+        root_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        temporary = None
+        try:
+            try:
+                with os.fdopen(os.open("build.json", os.O_RDONLY | os.O_NOFOLLOW,
+                                       dir_fd=root_fd), "r", encoding="utf-8") as source:
+                    contents = with_manifest(json.load(source))
+            except ValueError as error:
+                raise OSError(f"{summary_path} changed while the site was being written") from error
+            temporary = f".build-{secrets.token_hex(8)}"
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            with os.fdopen(os.open(temporary, flags, 0o600, dir_fd=root_fd), "w", encoding="utf-8") as target:
+                target.write(contents)
+            os.rename(temporary, "build.json", src_dir_fd=root_fd, dst_dir_fd=root_fd)
+        finally:
+            if temporary:
+                try:
+                    os.unlink(temporary, dir_fd=root_fd)
+                except FileNotFoundError:
+                    pass
+            os.close(root_fd)
+    else:
+        if summary_path.is_symlink():
+            raise OSError(f"{summary_path} changed while the site was being written")
+        try:
+            contents = with_manifest(load_previous(folder))
+        except ValueError as error:
+            raise OSError(f"{summary_path} changed while the site was being written") from error
+        fd, temporary = tempfile.mkstemp(prefix=".build-", dir=folder)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as target:
+                target.write(contents)
+            os.replace(temporary, summary_path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
 
 
 def is_dev_placeholder(folder: Path) -> bool:
@@ -135,65 +187,130 @@ def legacy_site_entries(folder: Path, summary: dict | None, entries: set[str]) -
             sub = folder / name
             if not sub.is_dir() or sub.is_symlink():
                 continue
-            if not (is_safe_to_replace(sub) or name == "dev" and is_dev_placeholder(sub)):
+            sub_entries = checked_site_entries(sub)
+            if sub_entries is None and name == "dev" and is_dev_placeholder(sub):
+                sub_entries = {"index.html"}
+            if sub_entries is None:
                 return None
             allowed.add(f"{name}/")
-            allowed.update(f"{name}/{entry}" for entry in site_entries(sub))
+            allowed.update(f"{name}/{entry}" for entry in sub_entries)
         return allowed
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return None
 
 
-def is_safe_to_replace(folder: Path) -> bool:
-    """True if replacing this folder would remove only files written by this script."""
+def checked_site_entries(folder: Path) -> set[str] | None:
+    """A snapshot of validated generated entries, or None if the folder has other files."""
     if folder.is_symlink():
-        return False
+        return None
     if not folder.exists():
-        return True
+        return set()
     if not folder.is_dir():
-        return False
+        return None
     if not any(folder.iterdir()):
-        return True
+        return set()
     try:
         entries = site_entries(folder)
         summary = json.loads((folder / "build.json").read_text(encoding="utf-8"))
         if not isinstance(summary, dict) or not {"cycle", "centers"} <= summary.keys():
-            return False
+            return None
     except FileNotFoundError:
         summary = None  # a build that stopped partway has no build.json yet
     except (OSError, ValueError):
-        return False
+        return None
     if summary and MANIFEST_KEY in summary:
         listed = summary[MANIFEST_KEY]
         if not isinstance(listed, list) or not all(
                 isinstance(name, str) and name and name != "build.json"
                 and all(part not in ("", ".", "..") for part in name.rstrip("/").split("/"))
                 and "\\" not in name for name in listed):
-            return False
+            return None
         allowed = set(listed) | {"build.json"}
         # Publishing adds the dev preview after the main site's own build is finished.
         dev = folder / "dev"
-        if "dev/" in entries and "dev/" not in allowed and dev.is_dir() and (
-                is_safe_to_replace(dev) or is_dev_placeholder(dev)):
-            allowed.add("dev/")
-            allowed.update(f"dev/{entry}" for entry in site_entries(dev))
-        return entries <= allowed
+        if "dev/" in entries and "dev/" not in allowed and dev.is_dir():
+            dev_entries = checked_site_entries(dev)
+            if dev_entries is None and is_dev_placeholder(dev):
+                dev_entries = {"index.html"}
+            if dev_entries is not None:
+                allowed.add("dev/")
+                allowed.update(f"dev/{entry}" for entry in dev_entries)
+        return entries if entries <= allowed else None
     allowed = legacy_site_entries(folder, summary, entries)
-    return allowed is not None and entries <= allowed
+    return entries if allowed is not None and entries <= allowed else None
+
+
+def is_safe_to_replace(folder: Path) -> bool:
+    """True if replacing this folder would remove only files written by this script."""
+    return checked_site_entries(folder) is not None
+
+
+def remove_generated(folder: Path, entries: set[str] | None = None) -> None:
+    """Remove only validated generated paths; leave a file added later in place."""
+    if entries is None:
+        entries = checked_site_entries(folder)
+    if entries is None:
+        raise OSError(f"{folder} contains files this script did not write")
+    if not folder.exists():
+        return
+
+    root_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW) if DIR_FD_CLEANUP else None
+
+    def plain_parents(name: str) -> None:
+        """Check ancestors on systems without descriptor-relative operations."""
+        parent = folder
+        if parent.is_symlink():
+            raise OSError(f"{parent} changed while removing generated files")
+        for part in name.rstrip("/").split("/")[:-1]:
+            parent /= part
+            if parent.is_symlink():
+                raise OSError(f"{parent} changed while removing generated files")
+
+    def remove_one(name: str, directory: bool) -> None:
+        """Remove one expected entry without following a replaced parent link."""
+        parts = name.rstrip("/").split("/")
+        if root_fd is None:
+            plain_parents(name)
+            path = folder / name.rstrip("/")
+            if directory:
+                path.rmdir()
+            else:
+                path.unlink()
+            return
+        parent_fd = os.dup(root_fd)
+        try:
+            for part in parts[:-1]:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                  dir_fd=parent_fd)
+                os.close(parent_fd)
+                parent_fd = next_fd
+            if directory:
+                os.rmdir(parts[-1], dir_fd=parent_fd)
+            else:
+                os.unlink(parts[-1], dir_fd=parent_fd)
+        finally:
+            os.close(parent_fd)
+
+    # The list was captured before cleanup. A new file will never become a deletion target.
+    try:
+        for directory in (False, True):
+            names = sorted((name for name in entries if name.endswith("/") == directory),
+                           key=lambda name: (name.count("/"), name), reverse=True)
+            for name in names:
+                try:
+                    remove_one(name, directory)
+                except FileNotFoundError:
+                    pass
+    finally:
+        if root_fd is not None:
+            os.close(root_fd)
+    folder.rmdir()
 
 
 def find_unsafe_folders(out: Path) -> list[Path]:
     """List the folders a build would replace or delete that this script did not write."""
     beside = [out.with_name(out.name + ending) for ending in (".new", ".old")]
     return [folder for folder in (out, *beside) if not is_safe_to_replace(folder)]
-
-
-def clear_old_cycles(cache: Path, keep: set[str]) -> None:
-    """Delete the FAA files of other cycles, and leave anything else in the cache folder alone."""
-    for folder in cache.iterdir():
-        # Only folders that are named like a cycle and hold the FAA's index.
-        if re.fullmatch(r"\d{4}", folder.name) and folder.name not in keep and (folder / "metafile.xml").is_file():
-            shutil.rmtree(folder)
 
 
 def restore_interrupted_swap(out: Path) -> None:
@@ -216,19 +333,34 @@ def rename(source: Path, target: Path) -> None:
             time.sleep(wait)
 
 
-def replace_site(new: Path, out: Path) -> None:
-    """Replace the old site only once the new one is complete, and put it back if that fails."""
+def replace_site(new: Path, out: Path) -> bool:
+    """Swap in the new site. Return true if added files kept the old folder from being removed."""
     old = out.with_name(out.name + ".old")
+    if checked_site_entries(new) is None:
+        raise OSError(f"{new} contains files this script did not write")
+    old_entries = checked_site_entries(old)
+    out_entries = checked_site_entries(out)
+    if old_entries is None or out_entries is None:
+        raise OSError("an output folder now contains files this script did not write")
+    remove_generated(old, old_entries)
     if out.exists():
         # Only while the site itself is in place, because this could be the last good copy.
-        shutil.rmtree(old, ignore_errors=True)
         rename(out, old)
+        # A file may have arrived in the old site between the last check and its rename.
+        if checked_site_entries(old) is None:
+            rename(old, out)
+            raise OSError(f"{out} changed while the site was being replaced")
     try:
         rename(new, out)
     except OSError:
         restore_interrupted_swap(out)
         raise
-    shutil.rmtree(old, ignore_errors=True)
+    try:
+        remove_generated(old, out_entries)
+    except OSError:
+        # The new site is already in place. Leave a newly added file in the backup.
+        return True
+    return False
 
 
 def main() -> int:
@@ -343,24 +475,26 @@ def main() -> int:
         # Clear away what a run that stopped partway may have left.
         if blocked := find_unsafe_folders(args.out):
             raise OSError(f"{', '.join(map(str, blocked))} now contains files this script did not write")
-        shutil.rmtree(new, ignore_errors=True)
-        write_site(data, new, saved)
+        remove_generated(new)
+        expected = write_site(data, new, saved)
         if saved:
-            offline.copy_charts_into_site(saved, new)
-        if not is_safe_to_replace(new):
-            raise OSError(f"{new} contains files this script did not write")
-        mark_site_files(new)
+            expected.update(offline.copy_charts_into_site(saved, new))
+        mark_site_files(new, expected)
         # A file may have been added to an old site while this build was running.
         if blocked := find_unsafe_folders(args.out):
             raise OSError(f"{', '.join(map(str, blocked))} now contains files this script did not write")
-        replace_site(new, args.out)
+        backup_kept = replace_site(new, args.out)
     except OSError as error:
         print(f"FAILED: {error}\nThe existing copy was kept. If a file or folder in it is open, close it "
               "and run this again.", file=sys.stderr)
         return 1
+    if backup_kept:
+        print(f"Note: {args.out}.old could not be fully removed and was kept", file=sys.stderr)
     if saved:
         # The charts are in the finished copy now, so the ones in the cache are spare.
-        shutil.rmtree(args.cache / cycle.id / offline.FOLDER, ignore_errors=True)
+        cache_charts = args.cache / cycle.id / offline.FOLDER
+        prune_chart_copies(cache_charts, {name for name, source in saved.files.items()
+                                          if source.parent == cache_charts})
     # Both, because with "--cycle next" the cycle just built is not the current one.
     clear_old_cycles(args.cache, {cycle.id, Cycle.current().id})
 

@@ -18,6 +18,8 @@ from __future__ import annotations
 import gzip
 import http.client
 import os
+import stat
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -26,6 +28,7 @@ from base64 import b64encode
 from contextlib import contextmanager
 from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import unquote, urlsplit
 
 from .config import METAFILE_URL, NASR_URL
@@ -138,19 +141,18 @@ class Connection:
             self.http = None
 
 
-def _save(response, partial: Path) -> None:
-    """Write a response to a file, unzipped, and give the file the date the FAA last changed it."""
+def _save(response, out: BinaryIO) -> float | None:
+    """Write an unzipped response and return the date the FAA last changed it."""
     zipped = response.headers.get("Content-Encoding") == "gzip"
-    with open(partial, "wb") as out:
-        # A download cut short raises EOFError when zipped. Otherwise the size shows it.
-        source = gzip.GzipFile(fileobj=response) if zipped else response
-        # In pieces, to stop at MAX_BYTES. A small zipped answer can unpack to any size.
-        size = 0
-        while piece := source.read(1 << 16):
-            size += len(piece)
-            if size > MAX_BYTES:
-                raise OSError("far larger than any FAA file")
-            out.write(piece)
+    # A download cut short raises EOFError when zipped. Otherwise the size shows it.
+    source = gzip.GzipFile(fileobj=response) if zipped else response
+    # In pieces, to stop at MAX_BYTES. A small zipped answer can unpack to any size.
+    size = 0
+    while piece := source.read(1 << 16):
+        size += len(piece)
+        if size > MAX_BYTES:
+            raise OSError("far larger than any FAA file")
+        out.write(piece)
     expected = response.headers.get("Content-Length")
     if expected and not zipped:
         if not expected.isascii() or not expected.isdecimal():
@@ -159,16 +161,34 @@ def _save(response, partial: Path) -> None:
             length = int(expected)
         except ValueError:
             raise OSError("invalid Content-Length") from None
-        if partial.stat().st_size != length:
+        if size != length:
             raise OSError("incomplete download")
     # Put the FAA's date on the file, for If-Modified-Since next time.
     changed = response.headers.get("Last-Modified")
     if changed:
         try:
-            moment = parsedate_to_datetime(changed).timestamp()
-            os.utime(partial, (moment, moment))
+            return parsedate_to_datetime(changed).timestamp()
         except (TypeError, ValueError, OverflowError):
             raise OSError("invalid Last-Modified") from None
+    return None
+
+
+def _cache_stat(target: Path) -> os.stat_result | None:
+    """Inspect a cached file without following a link placed at its path."""
+    try:
+        found = target.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(found.st_mode):
+        raise OSError("cached file is not a regular file")
+    return found
+
+
+def _same_file(before: os.stat_result | None, after: os.stat_result | None) -> bool:
+    """True if a conditional response still refers to the cached file we asked about."""
+    return (before is None and after is None) or (before is not None and after is not None
+            and (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+            == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
 
 
 def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b"",
@@ -181,18 +201,39 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
     """
     open_url = connection.open if connection else _open
     headers = {"Accept-Encoding": "gzip"}  # the chart index is 16 MB, or 0.6 MB zipped
-    if target.exists():
-        headers["If-Modified-Since"] = formatdate(target.stat().st_mtime, usegmt=True)
+    try:
+        cached = _cache_stat(target)
+    except OSError as error:
+        raise RuntimeError(f"unsafe cached file {target.name}: {error}") from error
+    if cached is not None:
+        headers["If-Modified-Since"] = formatdate(cached.st_mtime, usegmt=True)
     target.parent.mkdir(parents=True, exist_ok=True)
-    # Written under another name first, so that a half-finished file never looks like a good one.
-    partial = target.with_name(target.name + ".part")
+    # An exclusive, unpredictable name avoids opening an existing .part link or file.
     for attempt in range(1, ATTEMPTS + 1):
+        partial = None
+        written_file = None
         try:
             with open_url(url, **headers) as response:
-                _save(response, partial)
-            with open(partial, "rb") as file:
-                if file.read(len(starts_with)) != starts_with:
-                    raise OSError("not the expected kind of file")
+                with tempfile.NamedTemporaryFile(mode="w+b", prefix=f".{target.name}.", suffix=".part",
+                                                 dir=target.parent, delete=False) as file:
+                    partial = Path(file.name)
+                    changed = _save(response, file)
+                    file.flush()
+                    file.seek(0)
+                    if file.read(len(starts_with)) != starts_with:
+                        raise OSError("not the expected kind of file")
+                    if changed is not None:
+                        if os.utime in os.supports_fd:
+                            os.utime(file.fileno(), (changed, changed))
+                        elif os.utime in os.supports_follow_symlinks:
+                            os.utime(partial, (changed, changed), follow_symlinks=False)
+                    written_file = os.fstat(file.fileno())
+            if not _same_file(cached, _cache_stat(target)):
+                raise OSError("cached file changed during download")
+            current_temp = _cache_stat(partial)
+            if current_temp is None or (written_file.st_dev, written_file.st_ino) != (
+                    current_temp.st_dev, current_temp.st_ino):
+                raise OSError("temporary file changed during download")
             partial.replace(target)
             if not quiet:
                 print(f"Downloaded {url}")
@@ -201,10 +242,19 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
             # Any answer but 200 arrives here as an error, also the harmless 304.
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
+                try:
+                    current = _cache_stat(target)
+                except OSError as changed:
+                    raise RuntimeError(f"unsafe cached file {target.name}: {changed}") from changed
+                if cached is None or not _same_file(cached, current):
+                    raise RuntimeError(f"cached file {target.name} changed during download") from error
                 if not quiet:
                     print(f"No change to {url}")
                 return target
             _wait_or_give_up(url, attempt, error)
+        finally:
+            if partial is not None:
+                partial.unlink(missing_ok=True)
     raise AssertionError("unreachable")  # the last try above always returns or raises
 
 

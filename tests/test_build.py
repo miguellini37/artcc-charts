@@ -248,7 +248,7 @@ class CommandTest(unittest.TestCase):
                     self.assertFalse(fetched.called)
                     self.assertEqual((used / "personal.txt").read_text(), "keep")
                     (used / "personal.txt").unlink()
-                    cli.mark_site_files(used)
+                    cli.mark_site_files(used, cli.site_entries(used))
                     self.assertTrue(cli.is_safe_to_replace(used))
                     (used / "data" / "personal.txt").write_text("keep")
                     self.assertFalse(cli.is_safe_to_replace(used))
@@ -294,7 +294,7 @@ class CommandTest(unittest.TestCase):
             (folder / "data").mkdir(parents=True)
             (folder / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
             (folder / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
-            cli.mark_site_files(folder)
+            cli.mark_site_files(folder, cli.site_entries(folder))
             summary = json.loads((folder / "build.json").read_text())
             for invalid in ("../private.txt", "/private.txt", "data//private.txt", "data\\private.txt"):
                 with self.subTest(invalid=invalid):
@@ -316,7 +316,7 @@ class CommandTest(unittest.TestCase):
             (sub / "build.json").write_text('{"cycle":"2612","centers":{"ZDV":{}}}')
             (sub / "data" / "site.js").write_text('window.SITE={"centers":{"ZDV":"Denver"}};')
             self.assertTrue(cli.is_safe_to_replace(folder))
-            cli.mark_site_files(folder)
+            cli.mark_site_files(folder, cli.site_entries(folder))
             dev = folder / "dev"
             dev.mkdir()
             (dev / "index.html").write_text(
@@ -330,7 +330,7 @@ class CommandTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             cache = Path(name)
             for cycle in ("2611", "2612"):
-                sample.write(cache / cycle)
+                sample.write(cache / cycle, cycle=cycle)
             for other in ("photos", "2019"):
                 (cache / other).mkdir()
             cli.clear_old_cycles(cache, {"2612"})

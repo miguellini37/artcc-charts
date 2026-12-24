@@ -73,8 +73,8 @@ def _add_policy(page: str) -> str:
     return page.replace(POLICY_MARK, policy)
 
 
-def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> None:
-    """Write every page, script and data file of the site into a new folder.
+def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = None) -> set[str]:
+    """Write the site and return the relative names of the entries written.
 
     With only one center, the site is named after it and has no center menu. The full
     site also gets a folder for each of the SINGLE_CENTER_SITES, except in an offline
@@ -88,8 +88,10 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
     extra_sites = SINGLE_CENTER_SITES if len(centers) == len(CENTERS) and not saved else []
     out.mkdir(parents=True)
     (out / "data").mkdir()
+    written = {"data/"}
     for asset in (HERE / "static").iterdir():
         shutil.copy(asset, out / asset.name)
+        written.add(asset.name)
 
     # ---- Data files ----
     base = CHART_BASE.format(cycle=data.cycle)
@@ -107,11 +109,13 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         "centers": centers,
         **local,
     })
+    written.add("data/site.js")
     # One short list per airport. The browser reads these by position, so keep the order.
     _script(out / "data" / "airports.js", "window.AIRPORTS=", [
         [a.ident, a.icao, a.name, a.city, a.state, center, a.airspace_class]
         for center, airports in data.centers.items() for a in airports
     ])
+    written.add("data/airports.js")
 
     # ---- Pages ----
     # Jinja fills in the templates: {{ name }} prints a value, {% ... %} is logic, and {# ... #} is
@@ -130,12 +134,14 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
                     a.ident: {"name": a.name, "icao": a.icao, "charts": [[c.type, c.name, c.pdf] for c in a.charts]}
                     for a in airports
                 })
+        written.add(f"data/{center}.js")
         page = env.get_template("center.html").render(
             **shared, center=center, center_name=CENTERS[center],
             # The row at the top, and the ones behind the ECHO button.
             main_airports=[a for a in airports if a.airspace_class != "E"],
             echo_airports=[a for a in airports if a.airspace_class == "E"])
         (out / f"{center}.html").write_text(_add_policy(page), encoding="utf-8")
+        written.add(f"{center}.html")
 
     # ---- First page, other pages and the summary ----
     summary = summarize(data)
@@ -143,12 +149,19 @@ def write_site(data: SiteData, out: Path, saved: offline.SavedCharts | None = No
         summary["offline"] = saved.summary
     index = env.get_template("index.html").render(**shared, counts=summary["centers"])
     (out / "index.html").write_text(_add_policy(index), encoding="utf-8")
+    written.add("index.html")
     # To add a page, put its template in templates/ and its name here.
     for name in ("about.html", "preferences.html"):
         (out / name).write_text(_add_policy(env.get_template(name).render(**shared)), encoding="utf-8")
+        written.add(name)
     # Last, because a folder with build.json counts as a finished site.
     (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    written.add("build.json")
 
     # ---- Sites for one center, each in a folder of this one ----
     for center in extra_sites:
-        write_site(replace(data, centers={center: data.centers[center]}), out / center.lower())
+        name = center.lower()
+        written.add(f"{name}/")
+        written.update(f"{name}/{entry}" for entry in write_site(
+            replace(data, centers={center: data.centers[center]}), out / name))
+    return written
