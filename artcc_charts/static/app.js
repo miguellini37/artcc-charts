@@ -71,6 +71,29 @@
   const pagesOf = (center, airport, chart) =>
     groupPages(window.CHARTS[center][airport].charts).find((group) => group.includes(chart)) ?? [chart];
 
+  // The last page opened of each chart, so that its button goes back there: { "DEN/star/sskii-rnav": 2 }.
+  // Only later pages are stored, because a chart without an entry opens on its first page.
+  const PAGES_KEY = `${SAVED}pages`;
+  function readPages() {
+    let saved;
+    try { saved = JSON.parse(store.get(PAGES_KEY)); } catch { /* unreadable, start again */ }
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  }
+  const pagesId = (airport, [type, name]) => `${airport}/${type}/${slug(type, pageOf(name).name)}`;
+  function rememberPage(center, airport, chart) {
+    if (pagesOf(center, airport, chart).length < 2) return;
+    const saved = readPages();
+    const id = pagesId(airport, chart);
+    const { page } = pageOf(chart[1]);
+    if (page > 1) saved[id] = page; else delete saved[id];
+    store.set(PAGES_KEY, JSON.stringify(saved));
+  }
+  function lastPage(airport, pages) {
+    if (pages.length < 2) return pages[0];
+    const page = readPages()[pagesId(airport, pages[0])];
+    return pages.find((chart) => pageOf(chart[1]).page === page) ?? pages[0];
+  }
+
   // Numbered links to each page of a chart, with the open one marked.
   function pageLinks(center, airport, pages) {
     const box = make("span", "pages");
@@ -217,13 +240,14 @@
     const [type, name] = pages[0];
     const open = pages.find((chart) => sameChart(openChart, CENTER, airportId, chart));
     const pinned = pages.find((chart) => pins.some((p) => pinMatches(p, CENTER, airportId, ...chart)));
+    const last = lastPage(airportId, pages); // the page that the button itself opens
     const box = make("div", `chart t-${type}${open ? " active" : ""}`);
     const words = make("div");
-    const link = chartLink(CENTER, airportId, pages[0], splitName(name));
+    const link = chartLink(CENTER, airportId, last, splitName(name));
     link.className = "open";
     words.append(link);
     if (pages.length > 1) words.append(" ", pageLinks(CENTER, airportId, pages));
-    box.append(words, pinButton(pins, open ?? pinned ?? pages[0]));
+    box.append(words, pinButton(pins, open ?? pinned ?? last));
     return box;
   }
 
@@ -251,6 +275,7 @@
     openChart = { center, airport, chart };
     if (center === CENTER && airport === airportId) history.replaceState(null, "", hashOf(airport, chart));
     addRecent(center, airport, chart);
+    rememberPage(center, airport, chart);
     drawViewer(url);
     drawCharts();
     drawPins();
