@@ -13,8 +13,8 @@
 # It starts on a schedule, when main changes, and when dev changes (through dev.yml). It can also
 # be started by hand: on GitHub, open Actions, choose this workflow, then Run workflow.
 #
-# Scheduled and dev-triggered runs use the copy on main. Run it manually on main.
-# A change to this workflow on dev has no effect until it is released to main.
+# GitHub always runs the copy of this file on main. A change to it on dev has no effect until
+# it is released to main.
 name: Update and publish charts
 
 on:
@@ -28,10 +28,6 @@ on:
     branches: [main]
     # This workflow commits last-build.json itself, and must not start itself again.
     paths-ignore: [last-build.json, "**.md"]
-  workflow_run:
-    workflows: ["Publish the dev copy"]
-    types: [completed]
-    branches: [dev]
   workflow_dispatch:
     inputs:
       for_dev:
@@ -50,7 +46,6 @@ permissions: {}
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -175,7 +170,7 @@ jobs:
         id: join
         env:
           DEV: ${{ needs.dev.result }}
-          DEV_REQUIRED: ${{ github.event_name == 'workflow_run' || inputs.for_dev }}
+          DEV_REQUIRED: ${{ inputs.for_dev }}
         run: |
           test -f site/index.html
           rm -rf site/dev
@@ -199,7 +194,7 @@ jobs:
 
   deploy:
     needs: [build, pages]
-    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.pages.result == 'success' }}
+    if: ${{ !cancelled() && needs.pages.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
