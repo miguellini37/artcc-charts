@@ -258,15 +258,81 @@ class SwapTest(unittest.TestCase):
         """Cleanup removes listed generated paths only, leaving a late file in the backup."""
         real = cli.remove_generated
 
-        def add_then_remove(folder, entries=None):
+        def add_then_remove(folder, entries=None, expected_fd=None):
             if folder == self.old and folder.exists() and self.out.exists():
                 (folder / "personal.txt").write_text("keep")
-            real(folder, entries)
+            real(folder, entries, expected_fd=expected_fd)
 
         with mock.patch.object(cli, "remove_generated", side_effect=add_then_remove):
             self.assertTrue(cli.replace_site(self.new, self.out))
         self.assertEqual(self.cycle(), "2613")
         self.assertEqual((self.old / "personal.txt").read_text(), "keep")
+
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_backup_cleanup_rejects_a_substituted_ordinary_directory(self):
+        """Cleanup cannot remove snapshot names from a different directory at site.old."""
+        substitute = self.out.parent / "substitute"
+        self.make(substitute, "2614")
+        (substitute / "personal.txt").write_text("keep")
+        parked = self.out.parent / "parked-old"
+        real_remove = cli.remove_generated
+
+        def swap_before_cleanup(folder, entries=None, expected_fd=None):
+            if folder == self.old and expected_fd is not None and self.out.exists():
+                self.old.rename(parked)
+                substitute.rename(self.old)
+            return real_remove(folder, entries, expected_fd=expected_fd)
+
+        with mock.patch.object(cli, "remove_generated", side_effect=swap_before_cleanup):
+            self.assertTrue(cli.replace_site(self.new, self.out))
+        self.assertEqual(self.cycle(), "2613")
+        self.assertEqual(cli.load_previous(parked)["cycle"], "2612")
+        self.assertEqual(cli.load_previous(self.old)["cycle"], "2614")
+        self.assertEqual((self.old / "charts" / "A.PDF").read_text(), "2614")
+        self.assertEqual((self.old / "personal.txt").read_text(), "keep")
+
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_initial_backup_cleanup_rejects_a_substituted_ordinary_directory(self):
+        """An old backup changed after validation is kept before the live site moves."""
+        self.make(self.old, "2610")
+        substitute = self.out.parent / "substitute"
+        self.make(substitute, "2614")
+        (substitute / "personal.txt").write_text("keep")
+        parked = self.out.parent / "parked-old"
+        real_remove = cli.remove_generated
+
+        def swap_before_cleanup(folder, entries=None, expected_fd=None):
+            if folder == self.old and expected_fd is not None:
+                self.old.rename(parked)
+                substitute.rename(self.old)
+            return real_remove(folder, entries, expected_fd=expected_fd)
+
+        with mock.patch.object(cli, "remove_generated", side_effect=swap_before_cleanup), \
+                self.assertRaisesRegex(OSError, "backup site changed"):
+            cli.replace_site(self.new, self.out)
+        self.assertEqual(self.cycle(), "2612")
+        self.assertEqual(cli.load_previous(self.new)["cycle"], "2613")
+        self.assertEqual(cli.load_previous(parked)["cycle"], "2610")
+        self.assertEqual(cli.load_previous(self.old)["cycle"], "2614")
+        self.assertEqual((self.old / "charts" / "A.PDF").read_text(), "2614")
+        self.assertEqual((self.old / "personal.txt").read_text(), "keep")
+
+    @unittest.skipUnless(cli.ATOMIC_SUMMARY, "descriptor-relative site operations are unavailable")
+    def test_no_original_site_keeps_a_late_backup_folder(self):
+        """A backup name added while publishing is not an old copy to clean."""
+        shutil.rmtree(self.out)
+        real_rename = os.rename
+
+        def insert_backup(source, target, **kwargs):
+            result = real_rename(source, target, **kwargs)
+            if source == self.new.name and target == self.out.name:
+                self.old.mkdir()
+            return result
+
+        with mock.patch.object(cli.os, "rename", side_effect=insert_backup):
+            self.assertFalse(cli.replace_site(self.new, self.out))
+        self.assertEqual(self.cycle(), "2613")
+        self.assertTrue(self.old.is_dir())
 
     def test_manifest_does_not_claim_file_added_while_writing(self):
         """The generated-file list must come from the writer, not a late directory scan."""

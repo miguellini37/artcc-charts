@@ -331,16 +331,29 @@ def is_safe_to_replace(folder: Path) -> bool:
     return checked_site_entries(folder) is not None
 
 
-def remove_generated(folder: Path, entries: set[str] | None = None) -> None:
+def remove_generated(folder: Path, entries: set[str] | None = None, expected_fd: int | None = None) -> None:
     """Remove only validated generated paths; leave a file added later in place."""
     if entries is None:
         entries = checked_site_entries(folder)
     if entries is None:
         raise OSError(f"{folder} contains files this script did not write")
     if not folder.exists():
+        if expected_fd is not None:
+            raise OSError("the backup site changed before cleanup")
         return
 
     root_fd = _open_site_dir(folder) if DIR_FD_CLEANUP else None
+    if expected_fd is not None:
+        try:
+            if root_fd is None:
+                raise OSError("backup identity check is unavailable")
+            current, expected = os.fstat(root_fd), os.fstat(expected_fd)
+            if (current.st_dev, current.st_ino) != (expected.st_dev, expected.st_ino):
+                raise OSError("the backup site changed before cleanup")
+        except BaseException:
+            if root_fd is not None:
+                os.close(root_fd)
+            raise
 
     def plain_parents(name: str) -> None:
         """Check ancestors on systems without descriptor-relative operations."""
@@ -448,14 +461,16 @@ def replace_site(new: Path, out: Path) -> bool:
     old = out.with_name(out.name + ".old")
     parent_fd = _open_site_dir(out.parent) if ATOMIC_SUMMARY else None
     new_fd = None
+    out_fd = None
+    old_fd = None
 
-    def same_directory(name: str) -> bool:
-        """Check the staged directory against the descriptor held since validation."""
+    def same_directory(name: str, expected_fd: int) -> bool:
+        """Check a directory name against one held since before validation."""
         try:
             found = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
         except FileNotFoundError:
             return False
-        expected = os.fstat(new_fd)
+        expected = os.fstat(expected_fd)
         return stat.S_ISDIR(found.st_mode) and (found.st_dev, found.st_ino) == (
             expected.st_dev, expected.st_ino)
 
@@ -514,45 +529,91 @@ def replace_site(new: Path, out: Path) -> bool:
         if parent_fd is not None:
             new_fd = os.open(new.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
                              dir_fd=parent_fd)
+            try:
+                out_fd = os.open(out.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                 dir_fd=parent_fd)
+            except FileNotFoundError:
+                pass
+            try:
+                old_fd = os.open(old.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                 dir_fd=parent_fd)
+            except FileNotFoundError:
+                pass
         if checked_site_entries(new) is None:
             raise OSError(f"{new} contains files this script did not write")
-        if new_fd is not None and not same_directory(new.name):
+        if new_fd is not None and not same_directory(new.name, new_fd):
             raise OSError("staged site changed during validation")
         old_entries = checked_site_entries(old)
         out_entries = checked_site_entries(out)
         if old_entries is None or out_entries is None:
             raise OSError("an output folder now contains files this script did not write")
-        remove_generated(old, old_entries)
+        if old_fd is not None and not same_directory(old.name, old_fd):
+            raise OSError("backup site changed during validation")
+        if parent_fd is not None and old_fd is None:
+            try:
+                os.stat(old.name, dir_fd=parent_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise OSError("backup site appeared during validation")
+        if out_fd is not None and not same_directory(out.name, out_fd):
+            raise OSError("output site changed during validation")
+        if parent_fd is not None and out_fd is None:
+            try:
+                os.stat(out.name, dir_fd=parent_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise OSError("output site appeared during validation")
+        if old_fd is not None or parent_fd is None:
+            remove_generated(old, old_entries, expected_fd=old_fd)
         moved_old = False
-        if out.exists():
+        had_out = out_fd is not None if parent_fd is not None else out.exists()
+        if had_out:
             # Only while the site itself is in place, because this could be the last good copy.
+            if out_fd is not None and not same_directory(out.name, out_fd):
+                raise OSError("output site changed before replacement")
             move(out, old)
             moved_old = True
+            if out_fd is not None and not same_directory(old.name, out_fd):
+                raise OSError("output site changed during replacement")
             # A file may have arrived in the old site between the last check and its rename.
             if checked_site_entries(old) is None:
+                if out_fd is not None and not same_directory(old.name, out_fd):
+                    raise OSError("backup site changed before rollback")
                 move(old, out)
                 raise OSError(f"{out} changed while the site was being replaced")
         try:
             move(new, out)
         except OSError:
             if moved_old:
+                if out_fd is not None and not same_directory(old.name, out_fd):
+                    raise OSError("backup site changed before rollback")
                 move(old, out)
             raise
-        if (new_fd is not None and not same_directory(out.name)) or (new_fd is None and out.is_symlink()):
+        if (new_fd is not None and not same_directory(out.name, new_fd)) or (new_fd is None and out.is_symlink()):
             try:
                 quarantine_unexpected()
                 if moved_old:
+                    if out_fd is not None and not same_directory(old.name, out_fd):
+                        raise OSError("backup site changed before rollback")
                     move(old, out)
             except OSError as error:
                 raise OSError("staged site changed; rollback failed and the old site was kept") from error
             raise OSError("staged site changed during replacement")
+        if not moved_old:
+            return False
         try:
-            remove_generated(old, out_entries)
+            remove_generated(old, out_entries, expected_fd=out_fd)
         except OSError:
             # The new site is already in place. Leave a newly added file in the backup.
             return True
         return False
     finally:
+        if old_fd is not None:
+            os.close(old_fd)
+        if out_fd is not None:
+            os.close(out_fd)
         if new_fd is not None:
             os.close(new_fd)
         if parent_fd is not None:
