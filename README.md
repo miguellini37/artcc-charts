@@ -101,6 +101,7 @@ saved: add a new name instead of changing a format, or convert the old data.
 | `artcc.default-codes` | `faa` or `icao` |
 | `artcc.center-order` | `code` or `name` |
 | `artcc.menu-centers` | Centers to show in the ARTCC menu (not saved when it shows them all) |
+| `artcc.pages` | Page last opened of each chart with several pages, if not the first |
 | `artcc.approaches.DEN` | Kinds of approach switched on, for each airport where the switches were changed |
 | `artcc.colors` | `blue`, `dark` or `light` |
 | `artcc.text-size` | `smaller`, `normal` or `larger` |
