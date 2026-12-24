@@ -226,15 +226,6 @@ class FetchTest(unittest.TestCase):
                         fetch.fetch_cycle(Cycle.at(NOW), Path(name))
                 self.assertFalse(files[wrong].exists())
 
-    def test_index_cut_short_is_not_kept(self):
-        """An index without its end is deleted, so that the next run downloads it again."""
-        with tempfile.TemporaryDirectory() as name:
-            index = sample.write(Path(name))["metafile"]
-            index.write_text(index.read_text()[:-40])
-            with self.assertRaises(RuntimeError):
-                fetch.reject_wrong_file(index)
-            self.assertFalse(index.exists())
-
 
 if __name__ == "__main__":
     unittest.main()

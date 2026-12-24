@@ -783,7 +783,8 @@
     const id = airports[code.toUpperCase()] ? code.toUpperCase()
       : Object.keys(airports).find((key) => airports[key].icao === code.toUpperCase()) ?? code;
     if (!showAirport(id)) {
-      closeAirport(`${id} is not in ${CENTER}, or has no charts. Try the search.`);
+      // Repeat only what looks like an airport code, because a link can hold any text.
+      closeAirport(`${/^[a-z0-9]{2,5}$/i.test(id) ? id : "That airport"} is not in ${CENTER}, or has no charts. Try the search.`);
       return;
     }
     if (!type) return;
