@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from base64 import b64encode
 from contextlib import contextmanager
 from email.utils import formatdate, parsedate_to_datetime
@@ -155,7 +156,7 @@ def download(url: str, target: Path, quiet: bool = False, starts_with: bytes = b
             if not quiet:
                 print(f"Downloaded {url}")
             return target
-        except (OSError, EOFError, http.client.HTTPException) as error:
+        except (OSError, EOFError, zlib.error, http.client.HTTPException) as error:
             # Any answer but 200 arrives here as an error, also the harmless 304.
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             if code == 304:  # not modified
@@ -197,6 +198,9 @@ def reject_wrong_file(path: Path) -> None:
     else:
         with open(path, "rb") as file:
             good = b"<digital_tpp" in file.read(1000)
+            # The end must be there too. The FAA could post a file that is cut short.
+            file.seek(max(0, path.stat().st_size - 1000))
+            good = good and b"</digital_tpp>" in file.read()
     if not good:
         path.unlink()
         raise RuntimeError(f"the FAA sent something else in place of {path.name}. Run this again later.")

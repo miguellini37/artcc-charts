@@ -50,6 +50,8 @@ class Server(BaseHTTPRequestHandler):
         self.end_headers()
         # Leave this many bytes off the end, to act like a connection that broke.
         cut = site.cuts.pop() if site.cuts else 0
+        if site.damages:  # a few wrong bytes near the start
+            body = body[:10] + site.damages.pop() + body[14:]
         self.wfile.write(body[:len(body) - cut])
         if cut or site.hangs_up:  # without the warning that a "Connection: close" header would give
             self.close_connection = True
@@ -75,7 +77,7 @@ class DownloadTest(unittest.TestCase):
         # What the server offers, whether it zips, what it answered, how many bytes to cut from coming
         # answers, how often it was connected to, and whether it keeps or drops connections.
         self.site.body, self.site.changed, self.site.zips = BODY, FIRST, True
-        self.site.answers, self.site.cuts = [], []
+        self.site.answers, self.site.cuts, self.site.damages = [], [], []
         self.site.connections, self.site.stays_open, self.site.hangs_up = 0, False, False
         threading.Thread(target=self.site.serve_forever, daemon=True).start()
         self.addCleanup(self.site.server_close)
@@ -107,6 +109,11 @@ class DownloadTest(unittest.TestCase):
                 self.target.unlink(missing_ok=True)
                 self.assertEqual(self.get(), BODY)
 
+    def test_retries_a_damaged_download(self):
+        """A zipped download that cannot be unzipped is tried again."""
+        self.site.damages = [b"\xff\xff\xff\xff"]
+        self.assertEqual(self.get(), BODY)
+        self.assertEqual(self.site.answers, [200, 200])
 
     def get_many(self, count: int, path="file") -> list[bytes]:
         """Download new copies of the file one after another on one connection."""

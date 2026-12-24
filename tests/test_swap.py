@@ -27,7 +27,7 @@ class SwapTest(unittest.TestCase):
     def make(self, folder: Path, cycle: str):
         """Write a site folder with just its summary and one chart."""
         (folder / "charts").mkdir(parents=True)
-        (folder / "build.json").write_text(f'{{"cycle": "{cycle}"}}')
+        (folder / "build.json").write_text(f'{{"cycle": "{cycle}", "centers": {{}}}}')
         (folder / "charts" / "A.PDF").write_text(cycle)
 
     def cycle(self) -> str:

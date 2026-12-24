@@ -81,6 +81,7 @@ class SiteData:
     unplaced: list[tuple[str, str]]  # (airport, FAA code) that match no center we know
     unknown_types: Counter  # copied from ChartIndex, like the next one
     changed_pdfs: set[str]
+    unused_overrides: list[str]  # airports in overrides.csv that have no charts, so perhaps a typing mistake
 
 
 def read_index(path: Path) -> ChartIndex:
@@ -90,7 +91,10 @@ def read_index(path: Path) -> ChartIndex:
     #   <state_code ID="CO"> <city_name ID="DENVER">
     #     <airport_name ID="DENVER INTL" apt_ident="DEN" icao_ident="KDEN">
     #       <record> <chart_code>IAP</chart_code> <chart_name>...</chart_name> <pdf_name>... </record>
-    root = ET.parse(path).getroot()
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as error:
+        raise RuntimeError(f"the FAA's chart index cannot be read: {error}") from error
     # The FAA has changed the capitalization of these attributes before.
     header = {key.lower(): value for key, value in root.attrib.items()}
     airports: dict[str, Airport] = {}
@@ -118,10 +122,14 @@ def read_index(path: Path) -> ChartIndex:
     for airport in airports.values():
         # Sorting keeps the FAA's own order among charts of the same type.
         airport.charts.sort(key=lambda chart: TYPE_ORDER[chart.type])
+    try:
+        cycle, start, end = header["cycle"], parse_faa_date(header["from_edate"]), parse_faa_date(header["to_edate"])
+    except (KeyError, ValueError) as error:
+        raise RuntimeError(f"the FAA's chart index has no usable cycle dates: {error}") from error
     return ChartIndex(
-        cycle=header["cycle"],
-        start=parse_faa_date(header["from_edate"]),
-        end=parse_faa_date(header["to_edate"]),
+        cycle=cycle,
+        start=start,
+        end=end,
         airports={ident: a for ident, a in airports.items() if a.charts},
         unknown_types=unknown,
         # From every record: airports share some PDFs, and only one of them may be marked.
@@ -200,7 +208,9 @@ def read_overrides(path: Path) -> dict[str, str]:
         # Anything after a # is a comment.
         line = line.split("#")[0].strip()
         if line:
-            ident, center = (part.strip().upper() for part in line.split(","))
+            ident, comma, center = (part.strip().upper() for part in line.partition(","))
+            if not ident or not comma:
+                raise RuntimeError(f"{path.name}: write an airport, a comma and a center, not {line!r}")
             if center not in CENTERS:
                 raise RuntimeError(f"{path.name}: {center} is not a center")
             moves[ident] = center
@@ -229,4 +239,5 @@ def sort_airports_into_centers(index: ChartIndex, responsible: dict[str, str], t
         # Class B first, then C, D and E, each in alphabetical order.
         airports.sort(key=lambda a: (a.airspace_class, a.ident[0].isdigit(), a.ident))
     return SiteData(index.cycle, index.start, index.end, centers,
-                    sorted(excluded), sorted(unplaced), index.unknown_types, index.changed_pdfs)
+                    sorted(excluded), sorted(unplaced), index.unknown_types, index.changed_pdfs,
+                    sorted(set(overrides) - set(index.airports)))
